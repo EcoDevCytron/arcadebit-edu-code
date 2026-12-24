@@ -1,0 +1,9 @@
+{
+  "name": "educode-editor",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "setup": "pxt target arcade && pxt install",
+    "build": "node -e \"require('fs').copyFileSync('../shared/ids.ts','ids.ts')\" && pxt build --cloud && node -e \"require('fs').copyFileSync('built/binary.hex','../EduCode-ARCADEBIT.hex')\" && echo Built EduCode-ARCADEBIT.hex"
+  }
+}

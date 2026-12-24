@@ -1,0 +1,47 @@
+{
+    "name": "EduCode",
+    "version": "1.0.0",
+    "description": "EDU:CODE - tile-based programming for the Cytron EDU:BIT on the ARCADE:BIT",
+    "dependencies": {
+        "hw---arcadebit": "file:hw/arcadebit",
+        "device": "*",
+        "radio": "*",
+        "serial": "*"
+    },
+    "files": [
+        "ids.ts",
+        "models.ts",
+        "tiles.ts",
+        "icons.ts",
+        "logo.ts",
+        "program.ts",
+        "link.ts",
+        "ui.ts",
+        "editor.ts",
+        "screens.ts",
+        "main.ts",
+        "README.md"
+    ],
+    "supportedTargets": [
+        "arcade"
+    ],
+    "preferredEditor": "tsprj",
+    "palette": [
+        "#000000",
+        "#ffffff",
+        "#e2231a",
+        "#fff1dc",
+        "#f49a19",
+        "#ffcf33",
+        "#17a398",
+        "#3fb24a",
+        "#0fa6dd",
+        "#ffffff",
+        "#7b45c6",
+        "#c2c9d6",
+        "#4b2d84",
+        "#eef2f7",
+        "#0a6f96",
+        "#1b2130"
+    ]
+}

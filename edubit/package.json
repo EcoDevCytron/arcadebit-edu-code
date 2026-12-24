@@ -1,0 +1,13 @@
+{
+  "name": "educode-edubit",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "setup": "pxt target microbit && pxt install",
+    "build": "node -e \"require('fs').copyFileSync('../shared/ids.ts','ids.ts')\" && pxt build --cloud && node -e \"require('fs').copyFileSync('built/binary.hex','../EduCode-EDUBIT.hex')\" && echo Built EduCode-EDUBIT.hex && node ../tools/make-save-page.js"
+  },
+  "dependencies": {
+    "pxt": "^0.5.1",
+    "pxt-microbit": "^9.1.3"
+  }
+}

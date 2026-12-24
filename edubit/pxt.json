@@ -1,0 +1,21 @@
+{
+    "name": "EduCode-EDUBIT",
+    "version": "1.0.0",
+    "description": "EDU:CODE runtime for the Cytron EDU:BIT (micro:bit V2)",
+    "dependencies": {
+        "core": "*",
+        "radio": "*",
+        "settings": "*",
+        "microphone": "*"
+    },
+    "files": [
+        "ids.ts",
+        "hw.ts",
+        "engine.ts",
+        "main.ts"
+    ],
+    "supportedTargets": [
+        "microbit"
+    ],
+    "preferredEditor": "tsprj"
+}
