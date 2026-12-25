@@ -90,11 +90,16 @@ namespace ui {
         t.print(s, 4, 4, 1, image.font8)
     }
 
-    /** one line of a list; the bar is centred on the 8-pixel-high text */
-    export function listItem(t: Image, s: string, x: number, y: number, w: number, selected: boolean) {
+    /** one line of a list; the bar is centred on the 8-pixel-high text (a 9-high bar when lines are closer than 10) */
+    export function listItem(t: Image, s: string, x: number, y: number, w: number, selected: boolean, compact: boolean = false) {
         if (selected) {
-            panel(t, x, y - 2, w, 11, C_BLUE, -1)
-            t.fillRect(x, y - 1, 2, 9, C_ORANGE)
+            if (compact) {
+                panel(t, x, y - 1, w, 9, C_BLUE, -1)
+                t.fillRect(x, y, 2, 7, C_ORANGE)
+            } else {
+                panel(t, x, y - 2, w, 11, C_BLUE, -1)
+                t.fillRect(x, y - 1, 2, 9, C_ORANGE)
+            }
             t.print(s, x + 6, y, 1, image.font8)
         } else t.print(s, x + 6, y, C_INK, image.font8)
     }
@@ -193,5 +198,81 @@ namespace mleds {
             }
             ledmatrix.setRow(r, bits)
         }
+    }
+}
+
+// ------------------------------------------------------------
+//  Home screen header and copyright, the same on every Cytron
+//  Education ARCADE:BIT program: logo, name, tagline at the top,
+//  "(c) 2026 Cytron Technologies Sdn Bhd. / All rights reserved."
+//  in the 3x5 font just above the footer.
+// ------------------------------------------------------------
+namespace ui {
+    const TINY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/+()!?,"
+    const TINY = [
+        0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A,
+        0x5BAD, 0x4927, 0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B73, 0x6BAD, 0x388E, 0x7492,
+        0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD, 0x5A92, 0x72A7, 0x7B6F, 0x2C97, 0x62A7, 0x628E,
+        0x5BC9, 0x798E, 0x39EF, 0x7292, 0x7BEF, 0x7BCE, 0x0002, 0x0410, 0x01C0, 0x12A4,
+        0x05D0, 0x2922, 0x224A, 0x2482, 0x6282, 0x0014
+    ]
+
+    /** width in pixels of s in the 3x5 font (the copyright sign is 8 wide) */
+    export function tinyWidth(s: string): number {
+        let w = 0
+        for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) == 169 ? 8 : 4
+        return w
+    }
+
+    /** 3x5 capitals, digits and a little punctuation; lower case is drawn as capitals */
+    export function tiny(t: Image, s: string, x: number, y: number, col: number) {
+        for (let i = 0; i < s.length; i++) {
+            const code = s.charCodeAt(i)
+            if (code == 169) {
+                // copyright sign: a ring with a small C inside
+                t.drawCircle(x + 3, y + 2, 3, col)
+                t.setPixel(x + 3, y + 1, col)
+                t.setPixel(x + 4, y + 1, col)
+                t.setPixel(x + 2, y + 2, col)
+                t.setPixel(x + 3, y + 3, col)
+                t.setPixel(x + 4, y + 3, col)
+                x += 8
+                continue
+            }
+            let ch = s.charAt(i)
+            if (code >= 97 && code <= 122) ch = String.fromCharCode(code - 32)
+            const g = TINY_CHARS.indexOf(ch)
+            if (g >= 0) {
+                const bits = TINY[g]
+                for (let r = 0; r < 5; r++)
+                    for (let k = 0; k < 3; k++)
+                        if ((bits >> (14 - r * 3 - k)) & 1) t.setPixel(x + k, y + r, col)
+            }
+            x += 4
+        }
+    }
+    export function tinyCenterAt(t: Image, s: string, cx: number, y: number, col: number) {
+        tiny(t, s, cx - (tinyWidth(s) >> 1), y, col)
+    }
+
+    /** where home screen menus start, and the gap between their lines (smaller on the 120-high simulator) */
+    export const HOME_TOP = 26
+    export function homeStep(normal: number): number { return screen.height >= 128 ? normal : normal - 1 }
+
+    /** home screen top: small logo on the left, name and tagline beside it, orange line */
+    export function homeHeader(t: Image, name: string, tagline: string) {
+        t.drawTransparentImage(logo.SMALL, 2, 1)
+        const cx = 117
+        t.print(name, cx - name.length * 3 + 1, 4, C_DARKBLUE, image.font8)
+        t.print(name, cx - name.length * 3, 3, C_BLUE, image.font8)
+        tinyCenterAt(t, tagline, cx, 15, C_ORANGE)
+        t.fillRect(0, 22, 160, 2, C_ORANGE)
+    }
+
+    /** the two copyright lines, just above the footer */
+    export function copyright(t: Image) {
+        const y = screen.height - 22
+        tinyCenterAt(t, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 80, y, C_DARKBLUE)
+        tinyCenterAt(t, "All rights reserved.", 80, y + 6, C_DARKBLUE)
     }
 }

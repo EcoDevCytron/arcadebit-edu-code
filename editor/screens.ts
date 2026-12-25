@@ -5,7 +5,7 @@
 
 // ---------------- simple list helpers ----------------
 function drawList(t: Image, items: string[], sel: number, y0: number, step: number, w: number = 148) {
-    for (let i = 0; i < items.length; i++) ui.listItem(t, items[i], 6, y0 + i * step, w, i == sel)
+    for (let i = 0; i < items.length; i++) ui.listItem(t, items[i], 6, y0 + i * step, w, i == sel, step < 10)
 }
 
 function listKey(k: number, sel: number, n: number): number {
@@ -90,12 +90,10 @@ class HomeScreen extends Screen {
     }
     draw(t: Image) {
         t.fill(ui.C_BG)
-        t.fillRect(0, 0, 160, 21, ui.C_BLUE)
-        t.fillRect(0, 21, 160, 2, ui.C_ORANGE)
-        t.print("EDU:CODE", 33, 3, ui.C_DARKBLUE, ui.BIG)
-        t.print("EDU:CODE", 32, 2, 1, ui.BIG)
+        ui.homeHeader(t, "EDU:CODE", "CODE YOUR EDU:BIT")
         ui.edubit(t, 122, 33)
-        drawList(t, this.items(), this.sel, 30, 11, 112)
+        drawList(t, this.items(), this.sel, ui.HOME_TOP, ui.homeStep(11), 112)
+        ui.copyright(t)
         if (this.sel == 4) ui.footer(t, models.advanced ? "A: back to Basic" : "A: Advanced (own numbers)")
         else ui.footer(t, "A: select")
     }
