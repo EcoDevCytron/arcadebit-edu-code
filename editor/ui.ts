@@ -63,7 +63,8 @@ namespace ui {
     }
 
     // theme colours (see the palette in pxt.json): Cytron Education blue + orange on white
-    export const C_BG = 9         // white
+    export const C_BG = 1         // white
+    export const C_DOODLE = 9     // pale blue, only for the home-screen doodles
     export const C_BLUE = 8       // Cytron blue
     export const C_ORANGE = 4     // Cytron orange
     export const C_DARKBLUE = 14
@@ -90,60 +91,248 @@ namespace ui {
         t.print(s, 4, 4, 1, image.font8)
     }
 
-    /** one line of a list; the bar is centred on the 8-pixel-high text (a 9-high bar when lines are closer than 10) */
-    export function listItem(t: Image, s: string, x: number, y: number, w: number, selected: boolean, compact: boolean = false) {
+    /** one line of a list; the bar is centred on the 8-pixel-high text */
+    export function listItem(t: Image, s: string, x: number, y: number, w: number, selected: boolean) {
         if (selected) {
-            if (compact) {
-                panel(t, x, y - 1, w, 9, C_BLUE, -1)
-                t.fillRect(x, y, 2, 7, C_ORANGE)
-            } else {
-                panel(t, x, y - 2, w, 11, C_BLUE, -1)
-                t.fillRect(x, y - 1, 2, 9, C_ORANGE)
-            }
+            panel(t, x, y - 2, w, 11, C_BLUE, -1)
+            t.fillRect(x, y - 1, 2, 9, C_ORANGE)
             t.print(s, x + 6, y, 1, image.font8)
         } else t.print(s, x + 6, y, C_INK, image.font8)
     }
 
-    /** an EDU:BIT board (34 x 50): the micro:bit on top, then the
-     *  traffic light, sound sensor, knob, IR sensor and 4 RGB pixels */
-    export function edubit(t: Image, x: number, y: number) {
-        // micro:bit standing in its edge connector
-        panel(t, x + 5, y, 24, 13, C_INK, -1)
-        for (let r = 0; r < 3; r++)
-            for (let c = 0; c < 5; c++)
-                if ((r + c) % 2 == 0) t.setPixel(x + 11 + c * 3, y + 3 + r * 3, 2)
-        t.fillCircle(x + 8, y + 6, 1, C_LINE)          // button A
-        t.fillCircle(x + 26, y + 6, 1, C_LINE)         // button B
-        t.fillRect(x + 4, y + 12, 26, 3, C_LINE)       // connector
-        // the board
-        panel(t, x, y + 14, 34, 36, C_BLUE, C_INK)
-        t.drawLine(x + 2, y + 16, x + 31, y + 16, C_DARKBLUE)
-        // traffic light: red, yellow, green
-        panel(t, x + 3, y + 18, 8, 22, C_INK, -1)
-        t.fillCircle(x + 7, y + 22, 2, 2)
-        t.fillCircle(x + 7, y + 29, 2, 5)
-        t.fillCircle(x + 7, y + 36, 2, 7)
-        // sound sensor (round microphone)
-        t.fillCircle(x + 18, y + 22, 3, C_INK)
-        t.fillCircle(x + 18, y + 22, 1, C_LINE)
-        // knob
-        t.fillCircle(x + 27, y + 22, 4, C_ORANGE)
-        t.drawCircle(x + 27, y + 22, 4, C_INK)
-        t.drawLine(x + 27, y + 22, x + 29, y + 19, C_INK)
-        // IR sensor: two little eyes
-        t.fillCircle(x + 17, y + 33, 2, C_INK)
-        t.fillCircle(x + 24, y + 33, 2, C_INK)
-        t.setPixel(x + 17, y + 33, 10)
-        t.setPixel(x + 24, y + 33, 10)
-        // 4 RGB pixels
-        const cols = [2, 5, 7, 10]
-        for (let i = 0; i < 4; i++) {
-            t.fillRect(x + 14 + i * 4, y + 41, 3, 3, cols[i])
-            t.drawRect(x + 13 + i * 4, y + 40, 5, 5, C_INK)
+    /** a home-menu line: the blue highlight fits the text, so it never runs into the picture card */
+    export function menuItem(t: Image, s: string, x: number, y: number, selected: boolean) {
+        if (selected) {
+            panel(t, x, y - 2, s.length * 6 + 10, 11, C_BLUE, -1)
+            t.fillRect(x, y - 1, 2, 9, C_ORANGE)
+            t.print(s, x + 6, y, 1, image.font8)
+        } else t.print(s, x + 6, y, C_INK, image.font8)
+    }
+
+    /** pale blue doodles of chips, sensors and robots behind the home screen (drawn once, then reused) */
+    const DOODLES = [
+        img`
+            . . . . 9 . 9 . 9 . . . .
+            . . . . 9 . 9 . 9 . . . .
+            . . 9 9 9 9 9 9 9 9 9 . .
+            . . 9 . . . . . . . 9 . .
+            9 9 9 . 9 9 9 9 9 . 9 9 9
+            . . 9 . 9 . . . 9 . 9 . .
+            9 9 9 . 9 . . . 9 . 9 9 9
+            . . 9 . 9 . . . 9 . 9 . .
+            9 9 9 . 9 9 9 9 9 . 9 9 9
+            . . 9 . . . . . . . 9 . .
+            . . 9 9 9 9 9 9 9 9 9 . .
+            . . . . 9 . 9 . 9 . . . .
+            . . . . 9 . 9 . 9 . . . .
+        `,
+        img`
+            . 9 9 9 9 9 9 9 9 9 9 9 9 9 9 .
+            9 . . . . . . . . . . . . . . 9
+            9 . . 9 . 9 9 9 9 9 9 . 9 . . 9
+            9 . 9 . 9 9 9 9 9 9 9 9 . 9 . 9
+            9 . . 9 . . . . . . . . 9 . . 9
+            9 . . . . . . . . . . . . . . 9
+            . 9 9 9 9 9 9 9 9 9 9 9 9 9 9 .
+            . 9 . . . 9 9 9 9 9 9 . . . 9 .
+            . 9 . . 9 . . . . . . 9 . 9 9 .
+            . . 9 9 . . . . . . . . 9 . . .
+        `,
+        img`
+            9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+            9 . . . 9 9 . . . . 9 9 . . . 9
+            9 . . 9 . . 9 . . 9 . . 9 . . 9
+            9 . 9 . . . . 9 9 . . . . 9 . 9
+            9 . 9 . . . . 9 9 . . . . 9 . 9
+            9 . . 9 . . 9 . . 9 . . 9 . . 9
+            9 . . . 9 9 . . . . 9 9 . . . 9
+            9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+            . . . . . . 9 . 9 . 9 . . . . .
+            . . . . . . 9 . 9 . 9 . . . . .
+            . . . . . . 9 . 9 . 9 . . . . .
+        `,
+        img`
+            . . . 9 9 . . . 9 9 . . .
+            . . . 9 9 . . . 9 9 . . .
+            . . . 9 . 9 . . 9 9 . . .
+            . . . 9 . 9 . 9 . 9 . . .
+            . . 9 9 9 9 9 9 9 9 9 . .
+            . . 9 . . . . . . . 9 . .
+            . . 9 9 9 . . . 9 9 . 9 .
+            . 9 9 . . 9 . 9 . . 9 9 .
+            . 9 9 . . 9 . 9 . . 9 9 .
+            . 9 . 9 9 . . . 9 9 . 9 .
+            . 9 . . . . . . . . . . 9
+            9 . . . . . 9 . . . . . 9
+            9 9 9 9 9 9 9 9 9 9 9 9 9
+        `,
+        img`
+            . 9 9 9 9 9 9 9 9 9 9 9 9 9 .
+            9 . . . . . . . . . . . . . 9
+            9 . . . . . . . . . . . . . 9
+            9 . . . . 9 . 9 . 9 . . . . 9
+            9 . 9 9 . . . . . . . 9 9 . 9
+            9 . 9 9 . 9 . 9 . 9 . 9 9 . 9
+            9 . . . . . . . . . . . . . 9
+            9 . . . . . . . . . . . . . 9
+            9 . . . . . . . . . . . . . 9
+            . 9 9 9 9 9 9 9 9 9 9 9 9 9 .
+            . 9 . 9 . 9 . 9 . 9 . 9 . 9 .
+        `,
+        img`
+            9 9 9 . . . . . .
+            . . . 9 9 . . . .
+            . . . . . 9 . . .
+            . . . . . . 9 . .
+            9 9 . . . . . 9 .
+            . . 9 9 . . . 9 .
+            . . . 9 . . . . 9
+            . . . . 9 . . . 9
+            9 9 . . 9 . . . 9
+        `,
+        img`
+            9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+            9 . 9 9 9 9 9 . . 9 9 9 9 9 . 9
+            9 . 9 . . . 9 . . 9 . . . 9 . 9
+            9 . 9 9 9 9 9 . . 9 9 9 9 9 . 9
+            9 . . . . . . . . . . . . . . 9
+            9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9
+        `,
+        img`
+            . . 9 9 9 . .
+            . 9 . . . 9 .
+            9 9 9 9 9 9 9
+            9 9 9 9 9 9 9
+            9 . . . . . 9
+            9 . . . . . 9
+            9 . . . . . 9
+            9 9 9 9 9 9 9
+            . . 9 . 9 . .
+            . . 9 . 9 . .
+            . . 9 . 9 . .
+            . . 9 . . . .
+        `,
+        img`
+            . 9 9 9 . . . 9 9 9 .
+            9 . . . . . . . . . 9
+            9 . . . . . . . . . 9
+            9 . . . . . . . . . 9
+            9 . 9 9 . . . 9 9 . 9
+            9 . 9 9 . . . 9 9 . 9
+            9 . . . . . . . . . 9
+            9 . . . . . . . . . 9
+            9 . . . . . . . . . 9
+            9 . . . . . . . . . 9
+            . 9 9 9 9 9 9 9 9 9 .
+        `
+    ]
+    let homeBg: Image = null
+    /** at: [doodle, x, y, ...], placed in the gaps beside the menu text and around the picture */
+    export function homeBackground(t: Image, at: number[]) {
+        if (!homeBg || homeBg.height != screen.height) {
+            homeBg = image.create(160, screen.height)
+            homeBg.fill(C_BG)
+            for (let i = 0; i < at.length; i += 3)
+                homeBg.drawTransparentImage(DOODLES[at[i]], at[i + 1], at[i + 2])
         }
-        // motor ports
-        t.fillRect(x + 3, y + 44, 4, 3, C_INK)
-        t.fillRect(x + 27, y + 44, 4, 3, C_INK)
+        t.drawImage(homeBg, 0, 0)
+    }
+
+    /** a REKA:BIT board seen from above (50 x 38): red board on its blue base, white power
+     *  corner, micro:bit slot, motor terminals at the back, 6 Grove ports along the front */
+    export const REKABIT = img`
+        . . . . . . . . . . . . . . . . . . . . f f f f f f f f f f f f f f f f f f f f f f f f f f f f . .
+        . . . . . . . . . . . . . . . . . . . . f 2 f f f f f f 2 2 f f f f f f f 2 2 f f f f f f f 2 f . .
+        . . . . . . . . . . . . . . . . . . . . f 2 f 5 f 5 5 f 2 2 f 7 7 f 7 7 f 2 2 f 7 7 f 7 7 f 2 f 8 .
+        . . . . . . . . . . . . . . . . . . . . f 2 f 5 f 5 5 f 2 2 f 7 7 f 7 7 f 2 2 f 7 7 f 7 7 f 2 f 8 .
+        . . . . . . . . . . . . . . . . . . . . f 2 f f f f f f 2 2 f f f f f f f 2 2 f f f f f f f 2 f 8 .
+        . . . . . . . . . . . . . . . . . . . . f 2 2 2 2 2 2 2 2 2 f b b b b b f 2 2 f b b b b b f 2 f 8 b
+        f f f f f f f f f f f f f f f f f f f f f 2 2 2 2 2 2 2 2 2 f f f f f f f 2 2 f f f f f f f 2 f 8 b
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 f f f 8 b
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2 1 2 1 2 f f f 8 b
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 2 1 2 1 2 f 8 b
+        f d d d d d d d d d 2 2 2 2 f f f f f f f f f f f f f f f f f f f f f f f f f f 2 2 2 2 2 2 2 f 8 b
+        f f f f f f d d d d 2 2 2 2 f f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f f f 2 1 2 1 2 1 2 f 8 b
+        f f f f f f d d d d 2 2 2 2 f b b b b b b b b b b b b b b b b b b b b b b b b f 2 2 2 2 2 2 2 f 8 b
+        f f f f b f d d d d 2 2 2 2 f b b b b b b b b b b b b b b b b b b b b b b b b f 2 2 2 2 2 2 2 f 8 b
+        f f f f b f d d d d 2 2 2 2 f f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f f f 2 2 2 2 2 2 2 f 8 b
+        f f f f f f d d d d 2 2 2 2 f f f f f f f f f f f f f f f f f f f f f f f f f f 2 2 2 2 2 2 2 f 8 b
+        f f f f f f d d d d 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d d d d d d d 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d d d d d d d 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d d d d d b d 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d d d d d d d 2 2 f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d f f f d b d 2 f b f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d f 1 f d d d 2 f f f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 8 b
+        f d d d f f f d b d 2 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b f 8 b
+        f d d d f f f d d d 2 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b f 8 b
+        f d d d d d d d d d 2 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b f 8 b
+        f d d d d d d d d d 2 f b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b f 8 b
+        f d d d d d d d d d 2 f b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b f 8 b
+        f d d d d d d d d d 2 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b 2 b 1 1 1 b f 8 b
+        f d d d d d d d d d 1 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b 2 b b b b b f 8 b
+        f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f 8 b
+        . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 b
+        . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 b
+        . e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e b
+        . e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e e b
+        . . b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b
+    `
+    export function rekabit(t: Image, x: number, y: number) {
+        t.drawTransparentImage(REKABIT, x, y)
+    }
+
+    /** an EDU:BIT board seen from above (50 x 43): power area, chip, micro:bit slot, motor
+     *  terminals, then the 7 Bit modules: music, sound, knob, IR, RGB, traffic light, buttons */
+    export const EDUBIT = img`
+        f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f . . . f f f f f f f f f f f f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f f f f f 2 2 2 2 2 2 2 2 2 f . . . f 2 2 2 2 2 2 2 2 2 2 f
+        f 2 2 f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f f f f f 2 2 2 2 2 2 2 2 2 f f f f f 2 2 f 2 f 2 f 2 1 2 f
+        f 2 f b f f 2 2 2 1 1 2 1 1 1 1 1 2 2 2 f f b f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f 2 f f f f 2 2 2 f 1 2 2 2 2 2 2 2 2 2 f f f f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f 2 f 2 f 2 1 2 f
+        f 2 2 f f 2 2 2 2 1 1 2 1 1 1 1 1 2 2 2 f f f f f 2 2 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f 2 2 f f 2 2 2 2 1 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 1 2 1 2 1 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f 2 f b f f 2 2 2 2 2 2 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 1 1 2 1 1 2 2 2 2 2 2 2 2 2 2 2 2 f f f f f f
+        f 2 f f f f 2 2 2 2 2 2 2 2 b 2 b 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1 2 2 2 2 2 2 2 2 2 2 2 2 f b f b f f
+        f 2 2 f f 2 2 2 2 2 2 2 2 f f f f f f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f f f f f f
+        f 2 2 2 2 2 2 2 2 2 2 2 b f f f f f f b 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f f f f f f
+        f 2 b b b b 2 f f 2 2 2 2 f f f f f f 2 2 2 2 f f f f f f f f f f f f f f f f f f f 2 2 2 2 2 2 2 f
+        f 2 b d d b 2 2 2 2 2 2 b f f f f f f b 2 2 2 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 6 f 2 2 f f f f f f
+        f 2 b d d b 2 f f 2 2 2 2 f f f f f f 2 2 2 2 f b b b b b b b b b b b b b b b b b f 2 2 f b f b f f
+        f 2 b d d b 2 2 2 2 2 2 2 f f f f f f 2 2 2 2 f f f f f f f f f f f f f f f f f f f 2 2 f f f f f f
+        f 2 b b b b 2 f f 2 2 2 2 2 b 2 b 2 2 2 2 2 2 f f f f f f f f f f f f f f f f f f f 2 2 f f f f f f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 f
+        f 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 f
+        f 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 2 2 b 1 1 b 2 f
+        f 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 2 2 b b b b 2 f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f f
+        f f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f f
+        f f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f 2 f 1 1 1 1 f f
+        f f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 f f 2 f 2 f 2 2 2 2 f f
+        f f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 1 1 2 f 2 f f 2 2 f f 2 f 2 5 5 2 f f
+        f f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 1 1 1 1 f 2 f 8 8 8 8 f 2 f 2 1 1 2 f 2 f f 2 2 f f 2 f 5 5 5 5 f f
+        f f 2 f f 2 f 2 f 2 2 2 2 f 2 f 1 f f 1 f 2 f 8 1 8 8 f 2 f 2 2 2 2 f 2 f f f f f f 2 f 5 5 5 5 f f
+        f f f b f f f 2 f 2 f f 2 f 2 f 1 f f 1 f 2 f 8 8 8 8 f 2 f 2 1 1 2 f 2 f f f f f f 2 f 2 5 5 2 f f
+        f f f f f f f 2 f f b f f f 2 f 1 1 1 1 f 2 f 8 8 8 8 f 2 f 2 1 1 2 f 2 f f 5 5 f f 2 f 2 2 2 2 f f
+        f f 2 f f 2 f 2 f f f f f f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f f 5 5 f f 2 f 2 2 2 2 f f
+        f f 2 2 2 2 f 2 f 2 f f 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 1 1 2 f 2 f f f f f f 2 f 2 8 8 2 f f
+        f f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 1 1 1 1 f 2 f f b f f f 2 f 2 1 1 2 f 2 f f f f f f 2 f 8 8 8 8 f f
+        f f f f 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f f f f f f 2 f 2 2 2 2 f 2 f f 7 7 f f 2 f 8 8 8 8 f f
+        f f f f 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 1 1 2 f 2 f f 7 7 f f 2 f 2 8 8 2 f f
+        f f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 2 2 2 f 2 f 2 1 1 2 f 2 f 2 f f 2 f 2 f 2 2 2 2 f f
+        f f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f 2 f f f f f f f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f f f f f f f f f f f f f f 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 f f f f f f f f f f f f f f
+        f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f f
+        . . b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b
+        . . b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b
+    `
+    export function edubit(t: Image, x: number, y: number) {
+        t.drawTransparentImage(EDUBIT, x, y)
     }
 
     export function wrap(text: string, maxChars: number): string[] {
@@ -198,81 +387,5 @@ namespace mleds {
             }
             ledmatrix.setRow(r, bits)
         }
-    }
-}
-
-// ------------------------------------------------------------
-//  Home screen header and copyright, the same on every Cytron
-//  Education ARCADE:BIT program: logo, name, tagline at the top,
-//  "(c) 2026 Cytron Technologies Sdn Bhd. / All rights reserved."
-//  in the 3x5 font just above the footer.
-// ------------------------------------------------------------
-namespace ui {
-    const TINY_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-/+()!?,"
-    const TINY = [
-        0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A,
-        0x5BAD, 0x4927, 0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B73, 0x6BAD, 0x388E, 0x7492,
-        0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD, 0x5A92, 0x72A7, 0x7B6F, 0x2C97, 0x62A7, 0x628E,
-        0x5BC9, 0x798E, 0x39EF, 0x7292, 0x7BEF, 0x7BCE, 0x0002, 0x0410, 0x01C0, 0x12A4,
-        0x05D0, 0x2922, 0x224A, 0x2482, 0x6282, 0x0014
-    ]
-
-    /** width in pixels of s in the 3x5 font (the copyright sign is 8 wide) */
-    export function tinyWidth(s: string): number {
-        let w = 0
-        for (let i = 0; i < s.length; i++) w += s.charCodeAt(i) == 169 ? 8 : 4
-        return w
-    }
-
-    /** 3x5 capitals, digits and a little punctuation; lower case is drawn as capitals */
-    export function tiny(t: Image, s: string, x: number, y: number, col: number) {
-        for (let i = 0; i < s.length; i++) {
-            const code = s.charCodeAt(i)
-            if (code == 169) {
-                // copyright sign: a ring with a small C inside
-                t.drawCircle(x + 3, y + 2, 3, col)
-                t.setPixel(x + 3, y + 1, col)
-                t.setPixel(x + 4, y + 1, col)
-                t.setPixel(x + 2, y + 2, col)
-                t.setPixel(x + 3, y + 3, col)
-                t.setPixel(x + 4, y + 3, col)
-                x += 8
-                continue
-            }
-            let ch = s.charAt(i)
-            if (code >= 97 && code <= 122) ch = String.fromCharCode(code - 32)
-            const g = TINY_CHARS.indexOf(ch)
-            if (g >= 0) {
-                const bits = TINY[g]
-                for (let r = 0; r < 5; r++)
-                    for (let k = 0; k < 3; k++)
-                        if ((bits >> (14 - r * 3 - k)) & 1) t.setPixel(x + k, y + r, col)
-            }
-            x += 4
-        }
-    }
-    export function tinyCenterAt(t: Image, s: string, cx: number, y: number, col: number) {
-        tiny(t, s, cx - (tinyWidth(s) >> 1), y, col)
-    }
-
-    /** where home screen menus start, and the gap between their lines (smaller on the 120-high simulator) */
-    export const HOME_TOP = 26
-    export function homeStep(normal: number): number { return screen.height >= 128 ? normal : normal - 1 }
-
-    /** home screen top: small logo on the left, name and tagline beside it, orange line */
-    export function homeHeader(t: Image, name: string, tagline: string) {
-        t.drawTransparentImage(logo.SMALL, 2, 1)
-        const cx = 117
-        t.print(name, cx - name.length * 3 + 1, 4, C_DARKBLUE, image.font8)
-        t.print(name, cx - name.length * 3, 3, C_BLUE, image.font8)
-        tinyCenterAt(t, tagline, cx, 15, C_ORANGE)
-        t.fillRect(0, 22, 160, 2, C_ORANGE)
-    }
-
-    /** the two copyright lines, just above the footer */
-    export function copyright(t: Image) {
-        const y = screen.height - 22
-        tinyCenterAt(t, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 80, y, C_DARKBLUE)
-        tinyCenterAt(t, "All rights reserved.", 80, y + 6, C_DARKBLUE)
     }
 }

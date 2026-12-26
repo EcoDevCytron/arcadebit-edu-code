@@ -36,7 +36,7 @@ class Program {
         let p = 0
         tmp[p++] = tid.PROG_MAGIC
         tmp[p++] = tid.PROG_VERSION
-        tmp[p++] = 0
+        tmp[p++] = models.board
         tmp[p++] = tid.NUM_PAGES
         for (let i = 0; i < tid.NUM_PAGES; i++) {
             const rules = this.pages[i]
@@ -185,7 +185,8 @@ namespace samples {
     }
 
     export const NAMES = ["EDU:BIT demo", "Traffic light", "Clap switch", "Intruder alarm",
-        "Knob control", "Night light", "Remote control"]
+        "Knob control", "Night light", "Remote control",
+        "Plant watering", "Button light", "Servo dial", "REKA remote", "Motion alarm"]
     export const INFO = [
         "The program every EDU:BIT comes with.",
         "Red, green, yellow, like a real traffic light.",
@@ -193,13 +194,21 @@ namespace samples {
         "IR sensor sees a hand: siren, red lights!",
         "The servo, RGB and meter follow the knob.",
         "RGB pixels light up in the dark.",
-        "Run screen: D-pad runs motors M1 and M2."
+        "Run screen: D-pad runs motors M1 and M2.",
+        "Soil sensor on P2:P12 dry: pump on M2 waters.",
+        "Button on P1:P9 turns the LED on P13:P14 on/off.",
+        "Rotary sensor on P0:P1 turns servo S1.",
+        "Run screen: D-pad drives, B: LED on P13:P14.",
+        "PIR on P1:P9 sees you: buzzer P15:P16, red!"
     ]
+    /** which board each sample is for: 0 EDU:BIT, 1 REKA:BIT, 2 both */
+    const FOR = [0, 0, 0, 0, 0, 2, 0, 1, 1, 1, 1, 1]
 
-    /** sample numbers, in list order */
+    /** sample numbers for the board being coded, in list order */
     export function list(): number[] {
         const out: number[] = []
-        for (let i = 0; i < NAMES.length; i++) out.push(i)
+        const b = models.reka() ? 1 : 0
+        for (let i = 0; i < NAMES.length; i++) if (FOR[i] == 2 || FOR[i] == b) out.push(i)
         return out
     }
 
@@ -263,11 +272,55 @@ namespace samples {
             p1.push(r([tid.S_KNOB, tid.F_KNOB_MID], [tid.A_TRAFFIC, tid.M_YELLOW]))
             p1.push(r([tid.S_KNOB, tid.F_KNOB_HIGH], [tid.A_TRAFFIC, tid.M_RED]))
         } else if (i == 5) {
+            // (both boards: RGB pixels, the micro:bit light sensor and LEDs)
             p1.push(r([tid.S_LIGHT, tid.F_DARK], [tid.A_RGB, tid.M_WHITE]))
             p1.push(show([tid.S_LIGHT, tid.F_DARK], MOON))
             p1.push(r([tid.S_LIGHT, tid.F_BRIGHT], [tid.A_RGB, tid.M_BLACK]))
             p1.push(show([tid.S_LIGHT, tid.F_BRIGHT], 0))
             p1.push(r([tid.S_LOGO], [tid.A_RGB, tid.M_BLACK]))
+        } else if (i == 7) {
+            // REKA:BIT plant watering kit: soil moisture sensor on P2:P12 (a high level = dry),
+            // water pump on motor 2. Waters from 50% dry until it is wet again (below 25%).
+            const soil = tid.M_PORT_1 + 2
+            p1.push(r([tid.S_START], [tid.A_RGB, tid.M_GREEN]))
+            p1.push(show([tid.S_LEVEL, soil, tid.F_ABOVE_25 + 1], SAD))
+            p1.push(r([tid.S_LEVEL, soil, tid.F_ABOVE_25 + 1], [tid.A_FORWARD, tid.M_M2, tid.M_SPEED_5]))
+            p1.push(r([tid.S_LEVEL, soil, tid.F_ABOVE_25 + 1], [tid.A_RGB, tid.M_RED]))
+            p1.push(show([tid.S_LEVEL, soil, tid.F_BELOW_25], SMILE))
+            p1.push(r([tid.S_LEVEL, soil, tid.F_BELOW_25], [tid.A_STOP, tid.M_M2]))
+            p1.push(r([tid.S_LEVEL, soil, tid.F_BELOW_25], [tid.A_RGB, tid.M_GREEN]))
+            p1.push(r([tid.S_BTN_A], [tid.A_FORWARD, tid.M_M2, tid.M_SPEED_5, tid.M_T_1S]))
+        } else if (i == 8) {
+            const btn = tid.M_PORT_1 + 1, ledp = tid.M_PORT_1 + 3
+            p1.push(show([tid.S_START], HEART))
+            p1.push(r([tid.S_PIN_IN, btn, tid.F_ON], [tid.A_PIN_OUT, ledp, tid.M_TOGGLE]))
+            p1.push(r([tid.S_PIN_IN, btn, tid.F_ON], [tid.A_SOUND, tid.M_SND_BEEP]))
+            p1.push(r([tid.S_BTN_A], [tid.A_PIN_OUT, ledp, tid.M_BLINK]))
+            p1.push(r([tid.S_BTN_B], [tid.A_PIN_OUT, ledp, tid.M_OFF]))
+        } else if (i == 9) {
+            const dial = tid.M_PORT_1
+            p1.push(r([tid.S_START], [tid.A_RGB, tid.M_RAINBOW]))
+            p1.push(r([tid.S_LEVEL, dial], [tid.A_SERVO, tid.M_S1, tid.M_SRC_LEVEL]))
+            p1.push(r([tid.S_LEVEL, dial], [tid.A_GRAPH, tid.M_SRC_LEVEL]))
+            p1.push(r([tid.S_LEVEL, dial], [tid.A_RGB, tid.M_SRC_LEVEL]))
+        } else if (i == 10) {
+            const ledp = tid.M_PORT_1 + 3
+            p1.push(show([tid.S_START], UP))
+            p1.push(r([tid.S_REMOTE, tid.F_R_UP], [tid.A_FORWARD, tid.M_T_1S]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_DOWN], [tid.A_BACKWARD, tid.M_T_1S]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_LEFT], [tid.A_BACKWARD, tid.M_M1, tid.M_T_QUARTER, tid.M_T_QUARTER]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_LEFT], [tid.A_FORWARD, tid.M_M2, tid.M_T_QUARTER, tid.M_T_QUARTER]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_RIGHT], [tid.A_FORWARD, tid.M_M1, tid.M_T_QUARTER, tid.M_T_QUARTER]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_RIGHT], [tid.A_BACKWARD, tid.M_M2, tid.M_T_QUARTER, tid.M_T_QUARTER]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_A], [tid.A_SOUND, tid.M_SND_HORN]))
+            p1.push(r([tid.S_REMOTE, tid.F_R_B], [tid.A_PIN_OUT, ledp, tid.M_TOGGLE]))
+        } else if (i == 11) {
+            const pir = tid.M_PORT_1 + 1, buzz = tid.M_PORT_1 + 4
+            p1.push(show([tid.S_START], EYE))
+            p1.push(r([tid.S_START], [tid.A_RGB, tid.M_GREEN]))
+            p1.push(r([tid.S_PIN_IN, pir, tid.F_ON], [tid.A_PIN_SOUND, buzz, tid.M_SND_SIREN]))
+            p1.push(r([tid.S_PIN_IN, pir, tid.F_ON], [tid.A_RGB, tid.M_RED]))
+            p1.push(r([tid.S_PIN_IN, pir, tid.F_OFF], [tid.A_RGB, tid.M_GREEN]))
         } else {
             p1.push(show([tid.S_START], UP))
             p1.push(r([tid.S_REMOTE, tid.F_R_UP], [tid.A_FORWARD, tid.M_T_1S]))

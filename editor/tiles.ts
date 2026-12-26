@@ -28,15 +28,33 @@ namespace tiles {
     const G_ANGLE = 14
     const G_RGBFX = 15
     const G_MYTIME = 16      // "my time": one per rule, adds to the preset times
-    const G_SRC = 17         // knob / sound / light as the number
+    const G_SRC = 17         // knob / sound / light / level as the number
+    const G_PIN = 18         // REKA:BIT Grove port or "my pin"
+    const G_LEVELF = 19      // level above / below
+    const G_PINF = 20        // on/off sensor: on / off
 
     export const TRASH = 127
 
     export const SENSORS = [tid.S_START, tid.S_BTN_A, tid.S_BTN_B, tid.S_LOGO, tid.S_SHAKE, tid.S_SOUND,
-        tid.S_IR, tid.S_KNOB, tid.S_LIGHT, tid.S_TIMER, tid.S_REMOTE, tid.S_RADIO]
+        tid.S_IR, tid.S_KNOB, tid.S_LEVEL, tid.S_PIN_IN, tid.S_LIGHT, tid.S_TIMER, tid.S_REMOTE, tid.S_RADIO]
 
     export const ACTUATORS = [tid.A_TRAFFIC, tid.A_RGB, tid.A_SHOW, tid.A_GRAPH, tid.A_SOUND,
-        tid.A_FORWARD, tid.A_BACKWARD, tid.A_STOP, tid.A_SERVO, tid.A_RADIO, tid.A_PAGE]
+        tid.A_FORWARD, tid.A_BACKWARD, tid.A_STOP, tid.A_SERVO, tid.A_PIN_OUT, tid.A_PIN_SOUND, tid.A_RADIO, tid.A_PAGE]
+
+    /** tiles only the EDU:BIT has the parts for */
+    const EDUBIT_ONLY = [tid.S_SOUND, tid.S_IR, tid.S_KNOB, tid.A_TRAFFIC, tid.M_SRC_KNOB, tid.M_SRC_SOUND]
+    /** tiles only the REKA:BIT has the parts for */
+    const REKABIT_ONLY = [tid.S_LEVEL, tid.S_PIN_IN, tid.A_PIN_OUT, tid.A_PIN_SOUND, tid.M_S4, tid.M_PIN, tid.M_SRC_LEVEL]
+
+    /** can the board being coded use this tile? */
+    export function onBoard(id: number): boolean {
+        id = tid.base(id)
+        if (models.reka()) return EDUBIT_ONLY.indexOf(id) < 0
+        return REKABIT_ONLY.indexOf(id) < 0 && !tid.portNum(id)
+    }
+
+    /** the WHEN sensor of the rule being edited (DO tiles may depend on it) */
+    export let whenHead = 0
 
     // every filter/modifier, in picker order
     const OPTIONS = [
@@ -51,9 +69,13 @@ namespace tiles {
         73, 74, 75, 76, 77, 78, 79, 80,
         tid.M_RAINBOW, tid.M_ROTATE,
         81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92,
-        93, 94, 95,
+        93, 94, 95, 96,
+        140, 141, 142, 143, 144, tid.M_PIN,
+        tid.F_ON, tid.F_OFF,
+        130, 131, 132, tid.M_ABOVE, 133, 134, 135, tid.M_BELOW,
+        tid.M_BLINK,
         97, 98, 99, 100, 101, tid.M_ANGLE,
-        tid.M_SRC_KNOB, tid.M_SRC_SOUND, tid.M_SRC_LIGHT,
+        tid.M_SRC_KNOB, tid.M_SRC_LEVEL, tid.M_SRC_SOUND, tid.M_SRC_LIGHT,
         110, 111, 112, 113, 114
     ]
 
@@ -62,6 +84,11 @@ namespace tiles {
         if (id == tid.M_POWER) return G_SPEED
         if (id == tid.M_TIME) return G_MYTIME
         if (id == tid.M_ANGLE) return G_ANGLE
+        if (tid.portNum(id) || id == tid.M_PIN) return G_PIN
+        if ((id >= tid.F_ABOVE_25 && id <= tid.F_BELOW_75) || id == tid.M_ABOVE || id == tid.M_BELOW) return G_LEVELF
+        if (id == tid.F_ON || id == tid.F_OFF) return G_PINF
+        if (id == tid.M_BLINK) return G_ONOFF
+        if (id == tid.M_SRC_LEVEL) return G_SRC
         if (id == tid.F_LOUD || id == tid.F_QUIET) return G_SOUNDF
         if (id == tid.F_IR_ON || id == tid.F_IR_OFF) return G_IR
         if (id >= tid.F_KNOB_LOW && id <= tid.F_KNOB_HIGH) return G_KNOBF
@@ -100,7 +127,11 @@ namespace tiles {
             case tid.A_GRAPH: return [G_SRC, 1]
             case tid.A_SOUND: return [G_SOUND, 3]
             case tid.A_STOP: return [G_MOTOR, 1]
-            case tid.A_SERVO: return [G_SERVO, 1, G_ANGLE, 1, G_SRC, 1]
+            case tid.A_SERVO: return [G_SERVO, 1, G_PIN, 1, G_ANGLE, 1, G_SRC, 1]
+            case tid.S_LEVEL: return [G_PIN, 1, G_LEVELF, 1]
+            case tid.S_PIN_IN: return [G_PIN, 1, G_PINF, 1]
+            case tid.A_PIN_OUT: return [G_PIN, 1, G_ONOFF, 1, G_TIME, 2, G_MYTIME, 1]
+            case tid.A_PIN_SOUND: return [G_PIN, 1, G_SOUND, 3]
             case tid.A_RADIO: return [G_NUM, 1]
             case tid.A_PAGE: return [G_NUM, 1]
         }
@@ -110,11 +141,31 @@ namespace tiles {
 
     /** some tiles of a group only make sense after some heads */
     function fitsHead(head: number, o: number): boolean {
-        // the traffic light has red, yellow and green only
+        if (!onBoard(o)) return false
+        // the traffic light has red, yellow and green only, and no blinking
         if (head == tid.A_TRAFFIC && groupOf(o) == G_COLOR) return o == tid.M_RED || o == tid.M_YELLOW || o == tid.M_GREEN
-        // only the meter can show sound or light; the others use the knob
+        if (head == tid.A_TRAFFIC && o == tid.M_BLINK) return false
+        // only the meter can show sound or light; the others use the knob or level
         if (head != tid.A_GRAPH && (o == tid.M_SRC_SOUND || o == tid.M_SRC_LIGHT)) return false
+        // "use the level" needs a level sensor in WHEN
+        if (o == tid.M_SRC_LEVEL && whenHead != tid.S_LEVEL) return false
+        // a level is read on P0, P1 or P2 only
+        if (head == tid.S_LEVEL && tid.portNum(o) > 3) return false
         return true
+    }
+
+    /** a servo goes on a servo channel S1..S4 or on a port, not both */
+    function clashes(list: number[], slot: number, o: number): boolean {
+        const g = groupOf(o)
+        if (g != G_SERVO && g != G_PIN) return false
+        const other = g == G_SERVO ? G_PIN : G_SERVO
+        for (let j = 1; j < list.length; j++) if (j != slot && groupOf(list[j]) == other) return true
+        return false
+    }
+
+    /** "my pin" tile: the pins it may pick after this head */
+    export function pinsFor(head: number): number[] {
+        return head == tid.S_LEVEL ? tid.ANALOG_PINS : tid.PINS
     }
 
     function maxFor(head: number, group: number): number {
@@ -128,14 +179,14 @@ namespace tiles {
         const out: number[] = []
         if (slot == 0) {
             const src = isWhen ? SENSORS : ACTUATORS
-            for (let i = 0; i < src.length; i++) out.push(src[i])
+            for (let i = 0; i < src.length; i++) if (onBoard(src[i])) out.push(src[i])
         } else {
             const head = list[0]
             for (let i = 0; i < OPTIONS.length; i++) {
                 const o = OPTIONS[i]
                 const g = groupOf(o)
                 const max = maxFor(head, g)
-                if (max == 0 || !fitsHead(head, o)) continue
+                if (max == 0 || !fitsHead(head, o) || clashes(list, slot, o)) continue
                 if (tid.hasValue(o) && !models.advanced) continue      // Basic mode: presets only
                 let used = 0
                 for (let j = 1; j < list.length; j++)
@@ -156,12 +207,13 @@ namespace tiles {
 
     /** After the head tile changed: drop following tiles that no longer fit. */
     export function cleanup(list: number[]) {
+        if (list.length == 0) return
         const head = list[0]
         const keep: number[] = [head]
         for (let i = 1; i < list.length; i++) {
             const g = groupOf(list[i])
             const max = maxFor(head, g)
-            if (!fitsHead(head, list[i])) continue
+            if (!fitsHead(head, list[i]) || clashes(keep, -1, list[i])) continue
             let used = 0
             for (let j = 1; j < keep.length; j++) if (groupOf(keep[j]) == g) used++
             if (used < max) keep.push(list[i])
@@ -189,6 +241,9 @@ namespace tiles {
             case tid.M_POWER: return "power " + v + "%"
             case tid.M_TIME: return tenths(v) + (v == 10 ? " second" : " seconds")
             case tid.M_ANGLE: return v + " degrees"
+            case tid.M_ABOVE: return "level above " + v + "%"
+            case tid.M_BELOW: return "level below " + v + "%"
+            case tid.M_PIN: return "pin P" + v
         }
         return "?"
     }
@@ -199,6 +254,9 @@ namespace tiles {
             case tid.M_POWER: return "my power: 0-100%"
             case tid.M_TIME: return "my time: 0.1-25 s"
             case tid.M_ANGLE: return "my angle: 0-180 deg"
+            case tid.M_ABOVE: return "my level: above 0-100%"
+            case tid.M_BELOW: return "my level: below 0-100%"
+            case tid.M_PIN: return "my pin: P0 to P16"
         }
         return name(id)
     }
@@ -209,8 +267,8 @@ namespace tiles {
             case TRASH: return "remove"
             case tid.S_ALWAYS: return "always"
             case tid.S_START: return "page starts"
-            case tid.S_BTN_A: return "EDU:BIT button A"
-            case tid.S_BTN_B: return "EDU:BIT button B"
+            case tid.S_BTN_A: return models.name() + " button A"
+            case tid.S_BTN_B: return models.name() + " button B"
             case tid.S_LOGO: return "logo touched"
             case tid.S_SHAKE: return "shaken"
             case tid.S_SOUND: return "sound sensor"
@@ -220,6 +278,14 @@ namespace tiles {
             case tid.S_TIMER: return "timer"
             case tid.S_RADIO: return "radio number"
             case tid.S_REMOTE: return "ARCADE:BIT button"
+            case tid.S_LEVEL: return "level sensor (port)"
+            case tid.S_PIN_IN: return "on/off sensor (port)"
+            case tid.F_ON: return "on (pressed)"
+            case tid.F_OFF: return "off (released)"
+            case tid.A_PIN_OUT: return "output on a port"
+            case tid.A_PIN_SOUND: return "buzzer on a port"
+            case tid.M_BLINK: return "blink"
+            case tid.M_SRC_LEVEL: return "use the level"
             case tid.F_LOUD: return "loud (clap)"
             case tid.F_QUIET: return "quiet for 1 second"
             case tid.F_IR_ON: return "something in front"
@@ -282,6 +348,9 @@ namespace tiles {
         }
         if (id >= tid.M_SPEED_1 && id <= tid.M_SPEED_5) return "speed " + (id - tid.M_SPEED_1 + 1)
         if (tid.servoNum(id)) return "servo S" + tid.servoNum(id) + " only"
+        if (tid.portNum(id)) return "port " + tid.PORT_NAMES[tid.portNum(id) - 1]
+        if (id >= tid.F_ABOVE_25 && id <= tid.F_ABOVE_75) return "level above " + ((id - tid.F_ABOVE_25 + 1) * 25) + "%"
+        if (id >= tid.F_BELOW_25 && id <= tid.F_BELOW_75) return "level below " + ((id - tid.F_BELOW_25 + 1) * 25) + "%"
         if (id >= tid.M_ANG_0 && id <= tid.M_ANG_180) return ((id - tid.M_ANG_0) * 45) + " degrees"
         if (id >= tid.N_1 && id <= tid.N_5) return "number " + (id - tid.N_1 + 1)
         return "?"

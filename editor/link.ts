@@ -36,6 +36,11 @@ namespace link {
     export let stPage = 0
     export let stState = 0
     export let stLight = 255
+    export let stLevelPin = 255   // REKA:BIT: first level sensor pin, 255 = none
+    export let stLevel = 0        // its level 0..255
+    export let stIn = 0           // bit n: on/off sensor pin n reads 1
+    export let stInUsed = 0       // bit n: pin n is an on/off sensor
+    export let stKind = -1        // board of the program it runs (tid.BOARD_*_K), -1 = unknown
     export let stAt = -100000
 
     // pairing: answers from the dev we are pairing with
@@ -103,6 +108,13 @@ namespace link {
             stState = b[8]
             stLight = b[9]
             stFlags = b[11]
+            if (b.length >= zproto.STATUS_LEN) {
+                stLevelPin = b[12]
+                stLevel = b[13]
+                stIn = b.getNumber(NumberFormat.UInt16LE, 14)
+                stInUsed = b.getNumber(NumberFormat.UInt16LE, 16)
+                stKind = b[18]
+            }
             stAt = control.millis()
         }
     }
@@ -222,7 +234,7 @@ namespace link {
     /** Blocking: call from a background fiber. */
     export function sendProgram(img: Buffer): boolean {
         lastError = ""
-        if (!dev) { lastError = "No EDU:BIT paired"; return false }
+        if (!dev) { lastError = "No board paired"; return false }
         needPair = false
         xfer = (xfer + 1) & 0xff
         ackXfer = -1
@@ -238,7 +250,7 @@ namespace link {
         begin[8] = sum & 0xff
         begin[9] = sum >> 8
         if (!sendUntilAck(begin, 254)) {
-            lastError = needPair ? PAIR_AGAIN : "EDU:BIT is not answering"
+            lastError = needPair ? PAIR_AGAIN : models.name() + " is not answering"
             return false
         }
 
@@ -255,7 +267,7 @@ namespace link {
         }
         const end = packet(zproto.PROG_END, dev, 6)
         end[5] = xfer
-        if (!sendUntilAck(end, zproto.ACK_END)) { lastError = "EDU:BIT did not confirm"; return false }
+        if (!sendUntilAck(end, zproto.ACK_END)) { lastError = models.name() + " did not confirm"; return false }
         if (!ackOk) { lastError = "Program arrived damaged"; return false }
         progress = 100
         return true

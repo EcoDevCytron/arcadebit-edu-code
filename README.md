@@ -1,9 +1,12 @@
-# EDU:CODE: program the Cytron EDU:BIT without a laptop
+# EDU:CODE: program the Cytron EDU:BIT and REKA:BIT without a laptop
 
 EDU:CODE is a tile-based programming environment that runs on the **Cytron ARCADE:BIT** handheld. It is inspired by
 Microsoft MicroCode and built the same way as ROBOT:CODE. Students build **WHEN → DO** rules from picture tiles with
-the D-pad and press **GO**. The program then goes to the **EDU:BIT** over the micro:bit radio, and the EDU:BIT runs it
-on its own.
+the D-pad and press **GO**. The program then goes to the **EDU:BIT** or **REKA:BIT** over the micro:bit radio, and
+the board runs it on its own.
+
+**Home > Board** picks the board. The tile picker then only offers the tiles that board has parts for, the samples
+change, and the picture on the home screen shows that board.
 
 The EDU:BIT has all its parts already connected, and EDU:CODE has a tile for each one:
 
@@ -19,12 +22,40 @@ The EDU:BIT has all its parts already connected, and EDU:CODE has a tile for eac
 | Buzzer | micro:bit sound | **play sound**: 12 sounds |
 | micro:bit | | buttons A/B, logo, shake, light level, 5×5 picture, radio number, timer, pages |
 
+### REKA:BIT: Grove ports and pins
+
+The REKA:BIT has motors M1/M2, servos S1–S4, 2 RGB pixels (P8) and five Grove ports for any sensor or output.
+In **Basic** mode a tile picks a **port**; it uses the port's signal (yellow wire) pin. In **Advanced** mode a
+**my pin** tile can pick any single pin instead (P0, P1, P2, P9, P12–P16; levels on P0–P2 only).
+No port tile means port P0:P1.
+
+| Port | Signal pin | Level sensors |
+|---|---|---|
+| P0:P1 | P0 | yes |
+| P1:P9 | P1 | yes |
+| P2:P12 | P2 | yes |
+| P13:P14 | P13 | no (on/off only) |
+| P15:P16 | P15 | no (on/off only) |
+
+| Tile | For | Options |
+|---|---|---|
+| **level sensor** (WHEN) | soil moisture, light, rotary, sound modules | port; above / below 25, 50 or 75 % (Advanced: any %). With no level tile it fires when the level changes |
+| **on/off sensor** (WHEN) | button, PIR, touch, IR obstacle | port; on (pressed) / off (released) |
+| **use the level** (DO) | after a level sensor WHEN | motor speed, servo angle, RGB brightness or LED meter follow the level |
+| **output on a port** (DO) | LED, relay, fan, water pump module | port; on / off / toggle / blink, and a time (on for 1 s; blink every 1 s) |
+| **buzzer on a port** (DO) | Grove buzzer | port; up to 3 sounds |
+| **servo** (DO) | servo | S1–S4 **or** a port |
+
+The traffic light, sound sensor, knob and IR tiles are EDU:BIT only.
+
+![REKA:BIT home](docs/screenshots/6_rekabit_home.png) ![plant watering](docs/screenshots/7_rekabit_plant.png) ![ports](docs/screenshots/8_ports.png)
+
 The project has these files:
 
 | File | What it is |
 |---|---|
 | `EduCode-ARCADEBIT.hex` | the editor: flash it onto the micro:bit **V2** inside the ARCADE:BIT |
-| `EduCode-EDUBIT.hex` | the EDU:BIT runtime: flash it once onto the micro:bit **V2** that sits in the EDU:BIT |
+| `EduCode-EDUBIT.hex` | the board runtime: flash it once onto the micro:bit **V2** that sits in the EDU:BIT or REKA:BIT (the same file for both) |
 | `EduCode-Save.html` | the laptop page for **Save to laptop** (open it in Chrome or Edge) |
 
 Both micro:bits must be **V2** (the sounds and the touch logo need it).
@@ -65,10 +96,11 @@ The ARCADE:BIT opens on a start page with the Cytron Education logo. Press **A**
    *ARCADE:BIT button* rules. **Hold A** stops the program, **hold B** goes back.
 4. **Remote control**: the D-pad runs motors M1 and M2 straight away (up both forward, down both backward, left and
    right turn). **B** switches the traffic lights on and off, **A** beeps, **hold B** goes back.
-5. **Mode: Basic / Advanced**: Advanced adds 3 tiles where students type their own number: motor power 0–100 %, a time
-   from 0.1 to 25 s, and a servo angle 0–180°.
-6. **Save to laptop**: makes an EDU:BIT `.hex` file with the program inside (see below).
-7. **Help**: 14 short topics, readable on the ARCADE:BIT.
+5. **Board: EDU:BIT / REKA:BIT**: which board the programs are for (LEFT/RIGHT or A changes it).
+6. **Mode: Basic / Advanced**: Advanced adds tiles where students type their own number: motor power 0–100 %, a time
+   from 0.1 to 25 s, a servo angle 0–180°, and on the REKA:BIT any pin and any level %.
+7. **Save to laptop**: makes an EDU:BIT / REKA:BIT `.hex` file with the program inside (see below).
+8. **Help**: 15 short topics, readable on the ARCADE:BIT.
 
 ### How rules run
 
@@ -103,6 +135,16 @@ The ARCADE:BIT opens on a start page with the Cytron Education logo. Press **A**
 | Knob control | the servos, RGB brightness and LED meter follow the knob; the traffic light shows the knob zone |
 | Night light | RGB pixels white in the dark, off when bright |
 | Remote control | from the Run screen, the ARCADE:BIT D-pad runs M1/M2, A honks, B toggles the lights |
+
+REKA:BIT samples (Night light works on both boards):
+
+| Sample | What it does |
+|---|---|
+| Plant watering | the plant watering kit: soil moisture sensor on P2:P12, pump on M2. Above 50 % (dry) the pump runs and the RGB is red until the soil is below 25 % (wet); A waters for 1 s |
+| Button light | a button on P1:P9 toggles an LED on P13:P14; A blinks it, B switches it off |
+| Servo dial | a rotary sensor on P0:P1 turns servo S1 and fills the LED meter |
+| REKA remote | from the Run screen the D-pad drives M1/M2, A honks, B toggles the LED on P13:P14 |
+| Motion alarm | a PIR sensor on P1:P9 sees someone: siren on the buzzer at P15:P16, RGB red |
 
 ## Save to laptop
 
@@ -154,9 +196,9 @@ cd edubit && npm run build     # -> EduCode-EDUBIT.hex and EduCode-Save.html
 Tests (`TS` = path to a `typescript.js`):
 
 ```sh
-node tests/test_logic.js . $TS   # grammar, serializer, every sample on the rule engine, 500 random programs
+node tests/test_logic.js . $TS   # grammar, serializer, every sample on the rule engine, 800 random programs (both boards)
 node tests/test_radio.js . $TS   # pairing, transfer over a lossy radio, remote, status, built-in program
-node tests/test_hw.js . $TS      # exact I2C bytes and pins for motors, servos, LEDs, power switch
+node tests/test_hw.js . $TS      # exact I2C bytes and pins for motors, servos, LEDs, ports, power switch (both boards)
 node tests/test_save.js .        # Save to laptop patcher on the real EduCode-EDUBIT.hex
 ```
 
@@ -168,6 +210,11 @@ These come from the `pxt-edubit` extension (v1.11.0), which is inside the demo p
   coprocessor), 1–3 = servos S1–S3 (`angle × 20 / 18 + 50`, 0 = off), 4/5 = M1 A/B, 6/7 = M2 A/B (forward: A = speed,
   B = 0), 12 = power switch state.
 * RGB pixels: WS2812 on P13, G-R-B order, brightness 25/255 by default (the knob tile uses the demo's `knob / 12 + 5`).
+* **REKA:BIT** (from `pxt-rekabit`): the same coprocessor address, but servos S1–S4 are registers 1–4, M1 A/B = 5/6,
+  M2 A/B = 7/8, power switch state = 13. 2 RGB pixels on P8 in R-G-B order. The coprocessor cannot tell the two
+  boards apart, so byte 2 of the program image says which board the program is for (0 EDU:BIT, 1 REKA:BIT), and the
+  runtime switches its register map when it loads a program. On a REKA:BIT the runtime never reads P1, P2 or P8 for
+  the EDU:BIT sensors, and the micro:bit sounds are kept off the Grove pins unless a *buzzer on a port* tile plays.
 * The **clap threshold** (Sound Bit reading above 400 of 1023) is `engine.LOUD` in `edubit/engine.ts`. The Sound Bit is
   sampled every 5 ms so short claps are not missed. If a classroom finds it too sensitive, raise it and rebuild.
 

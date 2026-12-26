@@ -237,11 +237,12 @@ radio.onReceivedBuffer(function (b: Buffer) {
         // answer after a random delay so 30 EDU:BITs don't all talk at once
         control.runInParallel(function () {
             basic.pause(Math.randomRange(0, 250))
-            const h = header(zproto.HELLO, sender, 13)
+            const h = header(zproto.HELLO, sender, 14)
             h[5] = Math.min(255, rssi)
             h[6] = state
             for (let i = 0; i < 5; i++) h[7 + i] = i < NAME.length ? NAME.charCodeAt(i) : 32
             h[12] = hw.board ? zproto.BOARD_EDUBIT : zproto.BOARD_NONE
+            h[13] = hw.reka ? tid.BOARD_REKABIT_K : tid.BOARD_EDUBIT_K
             send(h)
         })
         return
@@ -305,6 +306,8 @@ radio.onReceivedBuffer(function (b: Buffer) {
             if (ok) {
                 engine.stop()
                 ok = engine.load(xferBuf)
+                // a program for the other board: use its motor / servo / RGB map
+                if (ok && hw.setKind(engine.kind)) hw.reset()
             }
             const res = ok ? 1 : 0
             // confirm first: a flash write can be slow and the ARCADE:BIT is waiting
@@ -403,6 +406,7 @@ if (built) {
 }
 const saved = settings.exists(PROG_KEY) ? settings.readBuffer(PROG_KEY) : null
 if (engine.isProgram(saved) && engine.load(saved)) state = zproto.ST_STOPPED
+hw.setKind(engine.kind)         // EDU:BIT or REKA:BIT: the program says which
 hw.init()
 music.setVolume(160)
 basic.showString(NAME, NAME_SPEED)  // so students know which EDU:BIT is theirs
@@ -474,7 +478,7 @@ control.inBackground(function () {
             setState(engine.hasProgram() ? zproto.ST_STOPPED : zproto.ST_IDLE)
         }
         if (now - lastContact < 4000 && now - lastXfer > 1500) {
-            const s = header(zproto.STATUS, controller, 12)
+            const s = header(zproto.STATUS, controller, zproto.STATUS_LEN)
             s[5] = engine.soundLvl >> 2
             s[6] = hw.knob() >> 2
             s[7] = engine.page
@@ -482,6 +486,11 @@ control.inBackground(function () {
             s[9] = engine.lightLvl
             s[10] = (engine.running ? 1 : 0)
             s[11] = (hw.ir() ? zproto.SF_IR : 0) | (hw.power ? zproto.SF_POWER : 0) | (hw.board ? zproto.SF_BOARD : 0)
+            s[12] = engine.levelPin
+            s[13] = engine.levelPin == 255 ? 0 : engine.levels[engine.levelPin] >> 2
+            s.setNumber(NumberFormat.UInt16LE, 14, engine.inMask)
+            s.setNumber(NumberFormat.UInt16LE, 16, engine.inUsed)
+            s[18] = hw.reka ? tid.BOARD_REKABIT_K : tid.BOARD_EDUBIT_K
             send(s)
         }
         basic.pause(250)

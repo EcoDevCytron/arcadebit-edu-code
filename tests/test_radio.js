@@ -9,11 +9,11 @@ const nodeSlice = Buffer.prototype.slice
 function mkBuf(n) {
     const b = Buffer.alloc(n)
     b.getNumber = function (f, o) {
-        switch (f) { case 1: return this.readInt8(o); case 2: return this.readUInt8(o); case 5: return this.readInt32LE(o); case 6: return this.readUInt32LE(o) }
+        switch (f) { case 1: return this.readInt8(o); case 2: return this.readUInt8(o); case 4: return this.readUInt16LE(o); case 5: return this.readInt32LE(o); case 6: return this.readUInt32LE(o) }
         throw new Error("fmt " + f)
     }
     b.setNumber = function (f, o, v) {
-        switch (f) { case 1: this.writeInt8(v, o); return; case 2: this.writeUInt8(v & 255, o); return; case 5: this.writeInt32LE(v | 0, o); return; case 6: this.writeUInt32LE(v >>> 0, o); return }
+        switch (f) { case 1: this.writeInt8(v, o); return; case 2: this.writeUInt8(v & 255, o); return; case 4: this.writeUInt16LE(v & 0xffff, o); return; case 5: this.writeInt32LE(v | 0, o); return; case 6: this.writeUInt32LE(v >>> 0, o); return }
         throw new Error("fmt " + f)
     }
     b.slice = function (s, len) {
@@ -64,7 +64,7 @@ function makeRadio(serial) {
 function context(extra) {
     const ctx = Object.assign({
         console, Math, Buffer, String, JSON,
-        NumberFormat: { Int8LE: 1, UInt8LE: 2, Int32LE: 5, UInt32LE: 6 },
+        NumberFormat: { Int8LE: 1, UInt8LE: 2, UInt16LE: 4, Int32LE: 5, UInt32LE: 6 },
         RadioPacketProperty: { SignalStrength: 2, Time: 0, SerialNumber: 1 },
         pause(ms) { clock += ms }
     }, extra)
@@ -99,7 +99,11 @@ function makeEdu(serial, name, board, fixMain) {
         servo(c, a) { this.servoLog.push([c, a]) }, servosOff() { },
         traffic(a, b, c) { this.tl[0] = a; this.tl[1] = b; this.tl[2] = c },
         rgb(cols) { for (let i = 0; i < 4; i++) this.pix[i] = cols.length ? cols[i % cols.length] : 0 }, rotate() { }, setBright(b) { this.bright = b },
-        sound() { return this.soundV }, knob() { return this.knobV }, ir() { return this.irV }
+        sound() { return this.soundV }, knob() { return this.knobV }, ir() { return this.irV },
+        reka: false, resets: 0, outNow: [],
+        setKind(k) { const r = k == 1; if (r == this.reka) return false; this.reka = r; return true },
+        reset() { this.resets++ }, pinsOff() { }, servoCount() { return this.reka ? 4 : 3 },
+        level(n) { return n == 2 ? 700 : 0 }, readPin(n) { return n == 1 }
     }
     const noop = () => { }
     const edu = context({
@@ -136,7 +140,7 @@ check(link.found.length == 2, "discover finds both (" + link.found.map(f => f.na
 const z = link.found.find(f => f.name == "zuvov")
 check(z && z.serial == 777 && z.rssi == 48 && z.state == zproto.ST_IDLE, "HELLO carries name, serial, rssi, state")
 check(z.board == zproto.BOARD_EDUBIT && link.found.find(f => f.name == "gatep").board == zproto.BOARD_NONE, "HELLO says whether the EDU:BIT board is there")
-check(arcade.models.boardName(z.board) == "EDU:BIT" && arcade.models.boardName(0) == "no EDU:BIT?", "pair list shows the board")
+check(arcade.models.boardName(z.board) == "EDU:BIT" && arcade.models.boardName(0) == "no board?", "pair list shows the board")
 
 // 1b. pairing with a passcode
 link.pair(z)            // remembered from before, but the EDU:BIT has never seen our passcode
@@ -252,15 +256,26 @@ check(E1.ctx.engine.evRemote == tid.F_R_A, "remote button reaches the program")
     const st = arcade.link
     // the status loop is a background fiber: run its body once by hand
     const s = E1.ctx
-    vm.runInContext(`{
-        const b = header(zproto.STATUS, controller, 12)
-        b[5] = engine.soundLvl >> 2; b[6] = hw.knob() >> 2; b[7] = engine.page; b[8] = state; b[9] = engine.lightLvl; b[10] = 1
-        b[11] = (hw.ir() ? zproto.SF_IR : 0) | (hw.power ? zproto.SF_POWER : 0) | (hw.board ? zproto.SF_BOARD : 0)
-        send(b)
-    }`, s)
-    check(st.connected() && st.stKnob == 255 && (st.stFlags & zproto.SF_IR) && (st.stFlags & zproto.SF_POWER) && (st.stFlags & zproto.SF_BOARD), "STATUS brings knob, IR, power and board: " + st.stKnob + " flags " + st.stFlags)
+    // (the body of main.ts's status loop, taken from the source so they cannot drift apart)
     const src = fs.readFileSync(path.join(root, "edubit/main.ts"), "utf8")
-    check(/s\[11\] = \(hw\.ir\(\) \? zproto\.SF_IR : 0\)/.test(src) && /header\(zproto\.STATUS, controller, 12\)/.test(src), "main.ts sends the same STATUS layout")
+    const body = src.match(/(const s = header\(zproto\.STATUS[\s\S]*?send\(s\))/)
+    check(!!body, "main.ts has the STATUS block")
+    const sendStatus = () => vm.runInContext("{" + body[1] + "}", s)
+    sendStatus()
+    check(st.connected() && st.stKnob == 255 && (st.stFlags & zproto.SF_IR) && (st.stFlags & zproto.SF_POWER) && (st.stFlags & zproto.SF_BOARD), "STATUS brings knob, IR, power and board: " + st.stKnob + " flags " + st.stFlags)
+    check(st.stKind == tid.BOARD_EDUBIT_K && st.stLevelPin == 255, "STATUS: EDU:BIT program, no level sensor")
+    E1.hw.knobV = 512; E1.hw.irV = false
+    // a REKA:BIT program: the EDU:BIT side switches its board map, STATUS shows the ports
+    arcade.models.board = tid.BOARD_REKABIT_K
+    const rimg = arcade.samples.make(7).serialize(true)
+    const rb = E1.hw.resets
+    check(link.sendProgram(rimg), "REKA:BIT program sent")
+    check(E1.hw.reka && E1.hw.resets == rb + 1 && s.engine.kind == tid.BOARD_REKABIT_K, "the board switches to the REKA:BIT map")
+    s.engine.tick()
+    sendStatus()
+    check(st.stKind == tid.BOARD_REKABIT_K && st.stLevelPin == 2 && st.stLevel == 700 >> 2, "STATUS: soil level on P2: " + st.stLevelPin + " " + st.stLevel)
+    arcade.models.board = tid.BOARD_EDUBIT_K
+    check(link.sendProgram(arcade.samples.make(8 - 8).serialize(true)) && !E1.hw.reka, "an EDU:BIT program switches back")
     E1.hw.knobV = 512; E1.hw.irV = false
 }
 

@@ -43,6 +43,18 @@ namespace engine {
     export let lightLvl = 255         // 255 = not measured
     export let soundLvl = 0           // loudest Sound Bit reading in the last tick, 0..1023
     export let peak = 0               // filled by the fast sampler in main.ts
+    /** the board the program was written for (tid.BOARD_*_K) */
+    export let kind = tid.BOARD_EDUBIT_K
+
+    // REKA:BIT ports: pins read by level / on-off sensors, and their last readings
+    let levelPins: number[] = []
+    let inPins: number[] = []
+    export const levels: number[] = []    // pin -> 0..1023
+    export let inMask = 0                 // bit n: on/off sensor pin n reads 1
+    export let inUsed = 0                 // bit n: pin n is an on/off sensor
+    export let levelPin = 255             // first level sensor pin (for the Run screen)
+    for (let i = 0; i <= 16; i++) levels.push(0)
+    export const LEVEL_STEP = 24          // "level changed" needs this much (like the knob)
 
     // events, latched by the handlers in main.ts and consumed by tick()
     export let evA = false
@@ -85,11 +97,14 @@ namespace engine {
     /** Parse a program image; returns false if it is damaged. */
     export function load(buf: Buffer): boolean {
         if (!isProgram(buf)) return false
-        let p = 3
+        let p = 2
+        const k = buf[p++] == tid.BOARD_REKABIT_K ? tid.BOARD_REKABIT_K : tid.BOARD_EDUBIT_K
         const np = buf[p++]
         if (np < 1 || np > tid.NUM_PAGES) return false
         const out: Rule[][] = []
         let light = false
+        const lp: number[] = []
+        const ip: number[] = []
         for (let i = 0; i < np; i++) {
             if (p >= buf.length) return false
             const nr = buf[p++]
@@ -134,12 +149,23 @@ namespace engine {
                     k++
                 }
                 if (r.sensor == tid.S_LIGHT || (r.act == tid.A_GRAPH && r.mods.indexOf(tid.M_SRC_LIGHT) >= 0)) light = true
+                if (r.sensor == tid.S_LEVEL || r.sensor == tid.S_PIN_IN) {
+                    const pin = tid.pinOf(r.filters)
+                    const l = r.sensor == tid.S_LEVEL ? lp : ip
+                    if (l.indexOf(pin) < 0) l.push(pin)
+                }
                 rules.push(r)
             }
             out.push(rules)
         }
         pages = out
         usesLight = light
+        kind = k
+        levelPins = lp
+        inPins = ip
+        levelPin = lp.length > 0 ? lp[0] : 255
+        inUsed = 0
+        for (let i = 0; i < ip.length; i++) inUsed |= 1 << ip[i]
         return true
     }
 
@@ -184,6 +210,7 @@ namespace engine {
 
     function resetOutputs() {
         hw.brake()
+        hw.pinsOff()
         hw.traffic(0, 0, 0)
         hw.bright = 25
         hw.rgb([0])
@@ -254,6 +281,16 @@ namespace engine {
         return ms
     }
 
+    /** "above" / "below" level tile -> [above?, percent], or null */
+    function levelTest(f: number): number[] {
+        const b = tid.base(f)
+        if (b >= tid.F_ABOVE_25 && b <= tid.F_ABOVE_75) return [1, (b - tid.F_ABOVE_25 + 1) * 25]
+        if (b >= tid.F_BELOW_25 && b <= tid.F_BELOW_75) return [0, (b - tid.F_BELOW_25 + 1) * 25]
+        if (b == tid.M_ABOVE) return [1, tid.valueOf(f)]
+        if (b == tid.M_BELOW) return [0, tid.valueOf(f)]
+        return null
+    }
+
     /** state sensors: fire once when cond becomes true (and at page start if it already is) */
     function edge(r: Rule, cond: boolean): boolean {
         const was = r.prev
@@ -290,6 +327,10 @@ namespace engine {
         else if (knob > 702) knobZone = 2
         else if (knob > 361 && knob < 662) knobZone = 1
         const ir = hw.ir()
+        for (let i = 0; i < levelPins.length; i++) levels[levelPins[i]] = hw.level(levelPins[i])
+        let im = 0
+        for (let i = 0; i < inPins.length; i++) if (hw.readPin(inPins[i])) im |= 1 << inPins[i]
+        inMask = im
         const quiet = now - lastLoud >= QUIET_MS
         const started = startPending
         startPending = false
@@ -302,6 +343,8 @@ namespace engine {
             if (r.busy) continue
             const f = r.filters.length > 0 ? r.filters[0] : 0
             let fire = false
+            let lvl = 0
+            if (r.sensor == tid.S_LEVEL) lvl = levels[tid.pinOf(r.filters)]
             switch (r.sensor) {
                 case tid.S_ALWAYS: fire = true; break
                 case tid.S_START: fire = started; break
@@ -346,9 +389,38 @@ namespace engine {
                 case tid.S_REMOTE:
                     fire = rem != 0 && (f == 0 || rem == f)
                     break
+                case tid.S_LEVEL: {
+                    let test: number[] = null
+                    for (let j = 0; j < r.filters.length && !test; j++) test = levelTest(r.filters[j])
+                    if (test) {
+                        // percent, with a little hysteresis so a level near the line does not flicker
+                        const pct = Math.idiv(lvl * 100, 1023)
+                        const was = r.prev == 1
+                        const cond = test[0] ? (was ? pct >= test[1] - 2 : pct > test[1])
+                            : (was ? pct <= test[1] + 2 : pct < test[1])
+                        fire = edge(r, cond)
+                    } else if (r.prev < 0 || Math.abs(lvl - r.prev) >= LEVEL_STEP) {
+                        // level changed (and once at the start, so outputs follow it straight away)
+                        r.prev = lvl
+                        fire = true
+                    }
+                    break
+                }
+                case tid.S_PIN_IN: {
+                    const on = (inMask >> tid.pinOf(r.filters)) & 1
+                    let off = false
+                    for (let j = 0; j < r.filters.length; j++) if (r.filters[j] == tid.F_OFF) off = true
+                    fire = edge(r, off ? on == 0 : on == 1)
+                    break
+                }
             }
-            if (fire) execute(r, knob)
+            if (fire) execute(r, knob, lvl)
         }
+    }
+
+    function hasPort(m: number[]): boolean {
+        for (let i = 0; i < m.length; i++) if (tid.portNum(m[i]) || tid.base(m[i]) == tid.M_PIN) return true
+        return false
     }
 
     function motorsOf(m: number[]): number[] {
@@ -357,10 +429,13 @@ namespace engine {
         return [0, 1]
     }
 
-    function execute(r: Rule, knob: number) {
+    function execute(r: Rule, knobNow: number, lvl: number) {
         const act = r.act
         const m = r.mods
-        const useKnob = m.indexOf(tid.M_SRC_KNOB) >= 0
+        // "use the level" works like "use the knob", with the WHEN level sensor
+        const useLevel = m.indexOf(tid.M_SRC_LEVEL) >= 0
+        const useKnob = m.indexOf(tid.M_SRC_KNOB) >= 0 || useLevel
+        const knob = useLevel ? lvl : knobNow
         switch (act) {
             case tid.A_FORWARD:
             case tid.A_BACKWARD: {
@@ -431,7 +506,7 @@ namespace engine {
                 showLeds(r.leds)
                 break
             case tid.A_GRAPH: {
-                let v = soundLvl
+                let v = hw.reka ? (lightLvl == 255 ? 0 : lightLvl * 4) : soundLvl
                 if (useKnob) v = knob
                 else if (m.indexOf(tid.M_SRC_LIGHT) >= 0) v = lightLvl == 255 ? 0 : lightLvl * 4
                 showLeds(meterBits(v))
@@ -463,7 +538,48 @@ namespace engine {
                 else if (my >= 0) angle = Math.min(180, my)
                 else if (an) angle = (an - tid.M_ANG_0) * 45
                 if (ch) hw.servo(ch, angle)
-                else for (let c = 1; c <= 3; c++) hw.servo(c, angle)
+                else if (hasPort(m)) hw.servoPin(tid.pinOf(m), angle)
+                else for (let c = 1; c <= hw.servoCount(); c++) hw.servo(c, angle)
+                break
+            }
+            case tid.A_PIN_OUT: {
+                const pin = tid.pinOf(m)
+                const mode = m.indexOf(tid.M_BLINK) >= 0 ? tid.M_BLINK : firstInRange(m, tid.M_ON, tid.M_TOGGLE)
+                const dur = durationOf(m)
+                if (mode == tid.M_BLINK) hw.blink(pin, dur > 0 ? dur : 500)
+                else if (mode == tid.M_OFF) hw.out(pin, 0)
+                else if (mode == tid.M_TOGGLE) hw.out(pin, hw.outNow[pin] == 1 ? 0 : 1)
+                else {
+                    hw.out(pin, 1)
+                    if (dur > 0) {
+                        // on for a time, then off (unless something else changed it)
+                        r.busy = true
+                        const g = gen
+                        control.runInParallel(function () {
+                            basic.pause(dur)
+                            if (gen == g && hw.outNow[pin] == 1) hw.out(pin, 0)
+                            r.busy = false
+                        })
+                    }
+                }
+                break
+            }
+            case tid.A_PIN_SOUND: {
+                const pin = tid.pinOf(m)
+                const snds: number[] = []
+                for (let i = 0; i < m.length; i++)
+                    if (m[i] >= tid.M_SND_BEEP && m[i] <= tid.M_SND_MYSTERY) snds.push(m[i])
+                if (snds.length == 0) snds.push(tid.M_SND_BEEP)
+                r.busy = true
+                const g = gen
+                playing++
+                control.runInParallel(function () {
+                    hw.soundPin(pin)
+                    for (let i = 0; i < snds.length && gen == g; i++) playSound(snds[i])
+                    hw.soundPin(-1)
+                    playing--
+                    r.busy = false
+                })
                 break
             }
             case tid.A_RADIO: {

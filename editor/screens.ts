@@ -5,7 +5,7 @@
 
 // ---------------- simple list helpers ----------------
 function drawList(t: Image, items: string[], sel: number, y0: number, step: number, w: number = 148) {
-    for (let i = 0; i < items.length; i++) ui.listItem(t, items[i], 6, y0 + i * step, w, i == sel, step < 10)
+    for (let i = 0; i < items.length; i++) ui.listItem(t, items[i], 6, y0 + i * step, w, i == sel)
 }
 
 function listKey(k: number, sel: number, n: number): number {
@@ -18,9 +18,16 @@ function listKey(k: number, sel: number, n: number): number {
 function drawPrograms(t: Image, sel: number, y0: number, step: number, counts: number[]) {
     for (let i = 0; i < store.SLOTS; i++) {
         const y = y0 + i * step
-        ui.listItem(t, store.name(i), 6, y, 148, i == sel)
+        // the rule count sits on the same line, at the right end of the row;
+        // a long name is shortened so it stops before the count
         const n = counts[i]
-        t.print(n == 0 ? "empty" : n + (n == 1 ? " rule" : " rules"), 12, y + 10, ui.C_DARKBLUE, image.font5)
+        const s = n == 0 ? "empty" : n + (n == 1 ? " rule" : " rules")
+        const cx = 6 + 148 - 5 - s.length * 6
+        let nm = store.name(i)
+        const maxc = Math.idiv(cx - 4 - 12, 6)
+        if (nm.length > maxc) nm = nm.substr(0, maxc - 1) + "."
+        ui.listItem(t, nm, 6, y, 148, i == sel)
+        t.print(s, cx, y, i == sel ? 1 : ui.C_DARKBLUE, image.font8)
     }
 }
 
@@ -52,7 +59,7 @@ class StartScreen extends Screen {
         t.print("EDU:CODE", 33, 49, ui.C_DARKBLUE, ui.BIG)
         t.print("EDU:CODE", 32, 48, ui.C_BLUE, ui.BIG)
         t.fillRect(20, 66, 120, 1, ui.C_ORANGE)
-        ui.center(t, "code your EDU:BIT", 69, ui.C_INK)
+        ui.center(t, "for EDU:BIT and REKA:BIT", 69, ui.C_INK)
         const c = ["Copyright (C) 2026", "Cytron Technologies", "Sdn. Bhd.", "All rights reserved."]
         for (let i = 0; i < c.length; i++) t.print(c[i], 80 - c[i].length * 3, 81 + i * 7, ui.C_DARKBLUE, image.font5)
         ui.footer(t, (control.millis() >> 9) & 1 ? "A: start" : "")
@@ -60,6 +67,9 @@ class StartScreen extends Screen {
 }
 
 // =====================================================================
+// home-screen doodles: [doodle, x, y, ...] (doodles in ui.ts: chip, pad, sonar, zoom, micro:bit, wifi, ram, led, face)
+const HOME_DOODLES = [6, 62, 42, 5, 92, 40, 8, 143, 26, 4, 82, 50, 0, 97, 66, 7, 153, 62, 1, 60, 100, 3, 88, 98, 2, 122, 99]
+
 class HomeScreen extends Screen {
     sel: number
     constructor() {
@@ -68,33 +78,43 @@ class HomeScreen extends Screen {
     }
     enter() { mleds.show(mleds.E) }
     items(): string[] {
-        return ["Code my EDU:BIT", "Samples", "Pair: " + ui.devLabel(), "Remote control",
-            "Mode: " + (models.advanced ? "Advanced" : "Basic"), "Save to laptop", "Help"]
+        return ["Code my " + models.name(), "Samples", "Pair: " + ui.devLabel(), "Remote control",
+            "Board: " + models.name(), "Mode: " + (models.advanced ? "Advanced" : "Basic"), "Save to laptop", "Help"]
+    }
+    toggle() {
+        if (this.sel == 4) models.setBoard(models.reka() ? tid.BOARD_EDUBIT_K : tid.BOARD_REKABIT_K)
+        else models.setAdvanced(!models.advanced)
     }
     key(k: number) {
-        this.sel = listKey(k, this.sel, 7)
-        if (this.sel == 4 && (k == K_LEFT || k == K_RIGHT)) {
-            models.setAdvanced(!models.advanced)
+        this.sel = listKey(k, this.sel, 8)
+        if ((this.sel == 4 || this.sel == 5) && (k == K_LEFT || k == K_RIGHT)) {
+            this.toggle()
             ui.click()
             return
         }
         if (k != K_A) return
         ui.select()
-        if (this.sel == 4) models.setAdvanced(!models.advanced)
+        if (this.sel == 4 || this.sel == 5) this.toggle()
         else if (this.sel == 0) ui.go(new SlotScreen())
         else if (this.sel == 1) ui.go(new SamplesScreen())
         else if (this.sel == 2) ui.go(new ConnectScreen(this, this))
         else if (this.sel == 3) ui.go(new DriveScreen(this))
-        else if (this.sel == 5) ui.go(new SaveScreen(this))
+        else if (this.sel == 6) ui.go(new SaveScreen(this))
         else ui.go(new HelpScreen(this))
     }
     draw(t: Image) {
-        t.fill(ui.C_BG)
-        ui.homeHeader(t, "EDU:CODE", "CODE YOUR EDU:BIT")
-        ui.edubit(t, 122, 33)
-        drawList(t, this.items(), this.sel, ui.HOME_TOP, ui.homeStep(11), 112)
-        ui.copyright(t)
-        if (this.sel == 4) ui.footer(t, models.advanced ? "A: back to Basic" : "A: Advanced (own numbers)")
+        ui.homeBackground(t, HOME_DOODLES)
+        t.fillRect(0, 0, 160, 21, ui.C_BLUE)
+        t.fillRect(0, 21, 160, 2, ui.C_ORANGE)
+        t.print("EDU:CODE", 33, 3, ui.C_DARKBLUE, ui.BIG)
+        t.print("EDU:CODE", 32, 2, 1, ui.BIG)
+        if (models.reka()) ui.rekabit(t, 108, ((screen.height + 13) >> 1) - 18)
+        else ui.edubit(t, 108, ((screen.height + 13) >> 1) - 21)
+        const items = this.items()
+        const step = Math.min(12, Math.idiv(screen.height - 10 - 1 - 9 - 28, items.length - 1))
+        for (let i = 0; i < items.length; i++) ui.menuItem(t, items[i], 3, 28 + i * step, i == this.sel)
+        if (this.sel == 4) ui.footer(t, models.reka() ? "A: code an EDU:BIT" : "A: code a REKA:BIT")
+        else if (this.sel == 5) ui.footer(t, models.advanced ? "A: back to Basic" : "A: Advanced (own numbers)")
         else ui.footer(t, "A: select")
     }
 }
@@ -132,7 +152,7 @@ class SlotScreen extends Screen {
     draw(t: Image) {
         t.fill(ui.C_BG)
         ui.header(t, "My programs")
-        drawPrograms(t, this.sel, 26, 22, this.counts)
+        drawPrograms(t, this.sel, 28, 16, this.counts)
         t.print("RIGHT: rename", 6, 94, ui.C_DARKBLUE, image.font8)
         ui.footer(t, "A: edit      B: back")
     }
@@ -276,7 +296,7 @@ class ConnectScreen extends Screen {
                 this.phase = 0
                 mleds.show(mleds.BOARD)
                 this.say(res == zproto.PR_LOCKED ? "Too many tries. Pick again." :
-                    res == zproto.PR_EXPIRED ? "Code timed out. Pick again." : "EDU:BIT is not answering.")
+                    res == zproto.PR_EXPIRED ? "Code timed out. Pick again." : models.name() + " is not answering.")
             }
         })
     }
@@ -314,7 +334,7 @@ class ConnectScreen extends Screen {
             ui.footer(t, "")
             return
         }
-        ui.center(t, "Look at the EDU:BIT's LEDs", 22, ui.C_INK)
+        ui.center(t, "Look at the " + models.name() + " LEDs", 22, ui.C_INK)
         ui.center(t, "and type its 4 numbers:", 32, ui.C_INK)
         for (let i = 0; i < 4; i++) {
             const x = 32 + i * 26
@@ -337,12 +357,12 @@ class ConnectScreen extends Screen {
     draw(t: Image) {
         t.fill(ui.C_BG)
         if (this.phase != 0 && this.target) { this.drawCode(t); return }
-        ui.header(t, "Pair your EDU:BIT")
+        ui.header(t, "Pair your " + models.name())
         const list = this.sorted()
         if (list.length == 0) {
             const dots = "...".substr(0, (control.millis() >> 9) % 4)
             ui.center(t, "Searching" + dots, 36, ui.C_BLUE)
-            ui.center(t, "Switch your EDU:BIT on.", 56, ui.C_INK)
+            ui.center(t, "Switch your " + models.name() + " on.", 56, ui.C_INK)
             ui.center(t, "It scrolls its name", 68, ui.C_INK)
             ui.center(t, "when it starts.", 80, ui.C_INK)
             if (this.msg && control.millis() < this.msgUntil) ui.center(t, this.msg, 96, 2)
@@ -362,7 +382,7 @@ class ConnectScreen extends Screen {
                 ui.bars(t, 138, y, fr.rssi)
             }
             if (this.msg && control.millis() < this.msgUntil) ui.center(t, this.msg, 100, 2)
-            else t.print("closest EDU:BIT is on top", 4, 102, ui.C_DARKBLUE, image.font5)
+            else t.print("closest " + models.name() + " is on top", 4, 102, ui.C_DARKBLUE, image.font5)
         }
         ui.footer(t, "A: pick      B: back")
     }
@@ -418,21 +438,21 @@ class SendScreen extends Screen {
         t.fill(ui.C_BG)
         ui.header(t, "Sending to " + link.devName)
         const x = 10 + Math.idiv(link.progress * 120, 100)
-        t.drawTransparentImage(icons.BOARD, x, 40)
+        t.drawTransparentImage(icons.board(), x, 40)
         ui.panel(t, 10, 58, 140, 10, ui.C_SOFT, ui.C_LINE)
         t.fillRect(12, 60, Math.idiv(link.progress * 136, 100), 6, ui.C_ORANGE)
         if (this.phase == 1) ui.center(t, "Done! Your program runs.", 80, 7)
         if (this.phase == 2) {
             ui.center(t, link.lastError, 76, 2)
             if (link.lastError == link.PAIR_AGAIN) {
-                ui.center(t, "EDU:BIT wants its passcode.", 88, ui.C_INK)
+                ui.center(t, models.name() + " wants its passcode.", 88, ui.C_INK)
                 ui.center(t, "Press DOWN to pair.", 98, ui.C_INK)
             } else {
-                ui.center(t, "Is the EDU:BIT switched on", 88, ui.C_INK)
+                ui.center(t, "Is the " + models.name() + " switched on", 88, ui.C_INK)
                 ui.center(t, "and close by?", 98, ui.C_INK)
             }
             ui.footer(t, "A:retry B:back DOWN:pair")
-        } else ui.footer(t, "Keep the EDU:BIT close...")
+        } else ui.footer(t, "Keep the " + models.name() + " close...")
     }
 }
 
@@ -504,13 +524,31 @@ class RunScreen extends Screen {
 
         // sensors
         ui.panel(t, 4, 20, 94, 62, ui.C_SOFT, ui.C_LINE)
-        levelBar(t, "sound", link.stSound, on, 8, 22, link.stSound > 100 ? 2 : 7)
-        levelBar(t, "knob", link.stKnob, on, 8, 36, ui.C_ORANGE)
-        if (on && link.stLight != 255) levelBar(t, "light", link.stLight, on, 8, 50, 5)
-        const ir = (link.stFlags & zproto.SF_IR) != 0
-        t.print("IR", 8, 66, ui.C_DARKBLUE, image.font5)
-        t.fillCircle(22, 69, 3, on && ir ? 2 : ui.C_LINE)
-        t.print(on ? (ir ? "something there" : "clear") : "--", 30, 66, ui.C_INK, image.font5)
+        if (models.reka()) {
+            // REKA:BIT: the level sensor, the light, and the on/off sensors
+            if (link.stLevelPin != 255) levelBar(t, "level P" + link.stLevelPin, link.stLevel, on, 8, 22, ui.C_ORANGE)
+            else t.print("no level sensor", 8, 24, ui.C_DARKBLUE, image.font5)
+            if (on && link.stLight != 255) levelBar(t, "light", link.stLight, on, 8, 36, 5)
+            t.print("on/off", 8, 52, ui.C_DARKBLUE, image.font5)
+            let x = 8, n = 0
+            for (let p = 0; p <= 16; p++) {
+                if (!((link.stInUsed >> p) & 1) || n >= 4) continue
+                const lit = on && ((link.stIn >> p) & 1) != 0
+                t.fillCircle(x + 3, 66, 3, lit ? 7 : ui.C_LINE)
+                t.print("P" + p, x + 8, 63, ui.C_INK, image.font5)
+                x += 22
+                n++
+            }
+            if (n == 0) t.print("none", 8, 63, ui.C_INK, image.font5)
+        } else {
+            levelBar(t, "sound", link.stSound, on, 8, 22, link.stSound > 100 ? 2 : 7)
+            levelBar(t, "knob", link.stKnob, on, 8, 36, ui.C_ORANGE)
+            if (on && link.stLight != 255) levelBar(t, "light", link.stLight, on, 8, 50, 5)
+            const ir = (link.stFlags & zproto.SF_IR) != 0
+            t.print("IR", 8, 66, ui.C_DARKBLUE, image.font5)
+            t.fillCircle(22, 69, 3, on && ir ? 2 : ui.C_LINE)
+            t.print(on ? (ir ? "something there" : "clear") : "--", 30, 66, ui.C_INK, image.font5)
+        }
 
         // controller
         const cx = 128, cy = 48
@@ -525,13 +563,13 @@ class RunScreen extends Screen {
         t.print("B", cx + 18, cy - 8, 1, image.font5)
 
         if (link.needPair && !on) {
-            t.print("EDU:BIT wants its passcode:", 4, 86, 2, image.font8)
+            t.print(models.name() + " wants passcode:", 4, 86, 2, image.font8)
             t.print("Home > Pair, pick it again", 4, 96, ui.C_DARKBLUE, image.font8)
         } else if (on && !(link.stFlags & zproto.SF_BOARD)) {
-            t.print("No EDU:BIT board found!", 4, 86, 2, image.font8)
+            t.print("No " + models.name() + " board found!", 4, 86, 2, image.font8)
             t.print("Is the micro:bit in it?", 4, 96, ui.C_DARKBLUE, image.font8)
         } else if (on && !(link.stFlags & zproto.SF_POWER)) {
-            t.print("EDU:BIT power is OFF:", 4, 86, 2, image.font8)
+            t.print(models.name() + " power is OFF:", 4, 86, 2, image.font8)
             t.print("motors+servos need it on", 4, 96, ui.C_DARKBLUE, image.font8)
         } else {
             t.print("Buttons go to your program", 4, 86, ui.C_INK, image.font8)
@@ -616,7 +654,7 @@ class DriveScreen extends Screen {
         for (let i = 0; i < 4; i++) {
             t.drawTransparentImage(icons.tile(ids[i], hl[i] ? tiles.K_TRASH : tiles.K_ACT), pos[i][0], pos[i][1])
         }
-        t.drawTransparentImage(icons.BOARD, cx - 8, cy - 7)
+        t.drawTransparentImage(icons.board(), cx - 8, cy - 7)
         t.print("M1 + M2", 96, 26, ui.C_DARKBLUE, image.font8)
         t.print("lights " + (this.lights ? "ON" : "off"), 96, 42, this.lights ? ui.C_ORANGE : ui.C_INK, image.font8)
         t.print("A: beep", 96, 56, ui.C_INK, image.font8)
@@ -745,6 +783,7 @@ const HELP_TOPICS = [
     "WHEN tiles",
     "DO tiles",
     "The knob tile",
+    "REKA:BIT and ports",
     "Pages and timing",
     "Basic and Advanced",
     "Send and run",
@@ -762,10 +801,11 @@ const HELP_TEXT = [
     "page starts: once when the page begins.|button A/B, logo, shake: the EDU:BIT's micro:bit.|sound sensor: loud (a clap) or quiet for 1 second.|IR sensor: something in front, or nothing.|knob: low, middle or high (empty: knob turned).|light: dark or bright. timer: every 1/4s, 1s, 5s.|ARCADE:BIT button: from the Run screen. radio number: from another micro:bit.|Empty WHEN = always.",
     "traffic light: red, yellow, green. Colours only: just those are on. Add on, off or toggle to change only them.|RGB pixels: 1 to 4 colours, rainbow, or rotate.|show picture: draw on the 5x5 LEDs. LED meter: sound, knob or light as a bar.|play sound: up to 3.|motor forward/backward, stop: M1, M2 or both. Add speed 1-5 and time (times add up).|servo: S1, S2, S3 or all 3, and an angle.|send radio number, switch page.",
     "The knob tile uses the Potentio Bit as the number:|motor: the knob sets the speed.|servo: the knob sets the angle.|RGB pixels: the knob sets how bright they are.|LED meter: shows the knob.|Put it in a rule with an empty WHEN (always), and the EDU:BIT follows the knob all the time.",
+    "Home > Board picks EDU:BIT or REKA:BIT. The tiles change to match the board.|REKA:BIT Grove ports: P0:P1, P1:P9, P2:P12, P13:P14, P15:P16. Add a port tile to say where a part is plugged in. No port tile: P0:P1.|Level sensor (soil, light, knob...): above or below 25, 50 or 75%. With no level tile it fires when the level changes. 'use the level' makes a motor, servo, RGB or meter follow it.|On/off sensor (button, PIR, touch): on or off.|Output on a port (LED, relay, fan): on, off, toggle or blink, with a time if you like. The buzzer tile plays sounds on a port. A servo goes on S1-S4 or on a port.|Advanced mode adds 'my pin' (any pin) and 'my level' (any %).",
     "A program has 5 pages. Page 1 runs first. The switch page tile jumps to another page.|The EDU:BIT checks every rule 50 times a second, top to bottom.|Empty WHEN fires all the time. Sound, IR, knob and light fire once when they change. Buttons, timers and page starts fire once.|A motor with a time finishes its time first.",
-    "Home > Mode. Basic: tiles with set numbers, like speed 1-5, 1 second, 90 degrees.|Advanced adds 3 tiles where you type your own number: motor power 0-100%, a time from 0.1 to 25 seconds, and a servo angle 0-180.|Pick the 123 tile, then up/down changes the number by 1, left/right by 10. A: OK.",
+    "Home > Mode. Basic: tiles with set numbers, like speed 1-5, 1 second, 90 degrees.|Advanced adds tiles where you type your own number: motor power 0-100%, a time from 0.1 to 25 seconds, a servo angle 0-180, and on the REKA:BIT any pin and any level %.|Pick the 123 tile, then up/down changes the number by 1, left/right by 10. A: OK.",
     "Press GO in the top bar. The program goes to your paired EDU:BIT by radio and starts.|The Run screen shows the sound, knob, light and IR sensors. The ARCADE:BIT buttons go to your ARCADE:BIT button rules.|Hold A to stop. Hold B to go back. The stop button in the top bar stops it too.",
-    "Home > Remote control. The D-pad runs motors M1 and M2: up both forward, down both backward, left and right turn.|B: traffic lights on/off. A: beep.|Hold B to go back.|The EDU:BIT power switch must be on for the motors.",
+    "Home > Remote control. The D-pad runs motors M1 and M2: up both forward, down both backward, left and right turn.|B: lights on/off (REKA:BIT: RGB). A: beep.|Hold B to go back.|The EDU:BIT power switch must be on for the motors.",
     "You have 3 programs. Home > Code my EDU:BIT picks one. Press RIGHT there to rename it.|Home > Samples shows ready-made programs, like the EDU:BIT demo. Pick one, then choose which program to replace.|Programs are saved in the ARCADE:BIT, even when it is off.",
     "Home > Save to laptop. Pick a program.|Connect the ARCADE:BIT's micro:bit to the laptop with a USB cable. On the laptop open EduCode-Save.html in Chrome or Edge and click Connect.|A .hex file goes to the laptop's Downloads folder. Drag it onto an EDU:BIT micro:bit's MICROBIT drive: it gets EDU:CODE and your program.",
     "E on the EDU:BIT: no program yet. Arrow: a program is ready.|A: run the program. A+B: stop. B: show its name.|The EDU:BIT keeps its last program when switched off.",

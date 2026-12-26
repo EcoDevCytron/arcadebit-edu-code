@@ -73,6 +73,7 @@ class EditorScreen extends Screen {
     // "my number" dialog (Advanced mode): which tile, and its number
     numId: number
     numVal: number
+    numPins: number[]     // "my pin": the pins to step through
 
     constructor(slot: number) {
         super()
@@ -91,6 +92,7 @@ class EditorScreen extends Screen {
         this.menu = null
         this.numId = -1
         this.numVal = 0
+        this.numPins = null
     }
 
     enter() {
@@ -216,7 +218,7 @@ class EditorScreen extends Screen {
                 ui.go(new SendScreen(this))
                 return
             case B_STOP:
-                if (!link.dev) { ui.error(); this.say("Pair an EDU:BIT first"); return }
+                if (!link.dev) { ui.error(); this.say("Pair a board first"); return }
                 link.stop()
                 ui.select()
                 this.say("Stop sent to " + link.devName)
@@ -242,6 +244,7 @@ class EditorScreen extends Screen {
                 const isWhen = b.kind == B_WHEN
                 const list = r ? (isWhen ? r.when : r.doo) : []
                 ui.select()
+                tiles.whenHead = r && r.when.length > 0 ? r.when[0] : 0
                 this.pick = tiles.choices(list, b.idx, isWhen)
                 this.pickWhen = isWhen
                 this.pickSlot = b.idx
@@ -292,11 +295,17 @@ class EditorScreen extends Screen {
         if (id == tiles.TRASH) {
             if (slot == 0) { while (list.length > 0) list.pop() }
             else list.removeAt(slot)
+            if (slot == 0 && this.pickWhen) { tiles.whenHead = 0; tiles.cleanup(r.doo) }
             ui.back()
         } else {
             if (slot < list.length) {
                 list[slot] = id
                 if (slot == 0) tiles.cleanup(list)
+                if (slot == 0 && this.pickWhen) {
+                    // a new sensor: DO tiles that needed the old one ("use the level") go
+                    tiles.whenHead = id
+                    tiles.cleanup(r.doo)
+                }
             } else {
                 list.push(id)
                 added = true
@@ -338,15 +347,34 @@ class EditorScreen extends Screen {
         ui.select()
         this.numId = id
         this.numVal = tid.defaultValue(id)
+        this.numPins = null
         // changing a number tile: start from its number
         const r = this.ruleAt(this.row)
-        if (r) {
-            const list = this.pickWhen ? r.when : r.doo
-            if (this.pickSlot < list.length && tid.base(list[this.pickSlot]) == id) this.numVal = tid.valueOf(list[this.pickSlot])
+        const list = r ? (this.pickWhen ? r.when : r.doo) : []
+        if (this.pickSlot < list.length && tid.base(list[this.pickSlot]) == id) this.numVal = tid.valueOf(list[this.pickSlot])
+        if (id == tid.M_PIN) {
+            // a pin: step through the pins this tile may use
+            this.numPins = tiles.pinsFor(list.length > 0 ? list[0] : 0)
+            if (this.numPins.indexOf(this.numVal) < 0) this.numVal = this.numPins[0]
         }
     }
 
     numKey(k: number) {
+        if (this.numPins) {
+            const at = this.numPins.indexOf(this.numVal)
+            let ni = at
+            if (k == K_UP || k == K_RIGHT) ni = Math.min(this.numPins.length - 1, at + 1)
+            else if (k == K_DOWN || k == K_LEFT) ni = Math.max(0, at - 1)
+            else if (k == K_B) { this.numId = -1; ui.back(); return }
+            else if (k == K_A) {
+                const id = tid.withValue(this.numId, this.numVal)
+                this.numId = -1
+                this.applyPick(id)
+                return
+            }
+            if (ni != at) { this.numVal = this.numPins[ni]; ui.click() }
+            return
+        }
         const lo = tid.minValue(this.numId), hi = tid.maxValue(this.numId)
         let v = this.numVal
         if (k == K_UP) v++
@@ -365,7 +393,8 @@ class EditorScreen extends Screen {
     }
 
     numText(): string {
-        if (this.numId == tid.M_POWER) return this.numVal + " %"
+        if (this.numId == tid.M_POWER || this.numId == tid.M_ABOVE || this.numId == tid.M_BELOW) return this.numVal + " %"
+        if (this.numId == tid.M_PIN) return "P" + this.numVal
         if (this.numId == tid.M_TIME) return tiles.tenths(this.numVal) + " s"
         return this.numVal + " deg"
     }
@@ -373,16 +402,19 @@ class EditorScreen extends Screen {
     drawNumber(t: Image) {
         const x0 = 18, y0 = 28, w = 124, h = 64
         ui.panel(t, x0, y0, w, h, 1, ui.C_BLUE)
-        const title = this.numId == tid.M_POWER ? "Motor power" : this.numId == tid.M_TIME ? "Time" : "Servo angle"
+        const title = this.numId == tid.M_POWER ? "Motor power" : this.numId == tid.M_TIME ? "Time"
+            : this.numId == tid.M_ABOVE ? "Level above" : this.numId == tid.M_BELOW ? "Level below"
+            : this.numId == tid.M_PIN ? "Pin" : "Servo angle"
         t.print(title, x0 + 6, y0 + 4, ui.C_BLUE, image.font8)
         t.drawTransparentImage(icons.any(tid.withValue(this.numId, this.numVal), this.pickWhen ? tiles.K_FILTER : tiles.K_MOD), x0 + w - 22, y0 + 4)
         const s = this.numText()
         t.print(s, 80 - s.length * 6, y0 + 20, ui.C_INK, ui.BIG)
         // where the number sits between its smallest and biggest value
-        const lo = tid.minValue(this.numId), hi = tid.maxValue(this.numId)
+        let lo = tid.minValue(this.numId), hi = tid.maxValue(this.numId), at = this.numVal
+        if (this.numPins) { lo = 0; hi = Math.max(1, this.numPins.length - 1); at = this.numPins.indexOf(this.numVal) }
         t.fillRect(x0 + 8, y0 + 41, w - 16, 3, ui.C_LINE)
-        t.fillRect(x0 + 8, y0 + 41, Math.idiv((this.numVal - lo) * (w - 16), hi - lo), 3, ui.C_ORANGE)
-        const hint = this.numId == tid.M_TIME ? "up/dn 0.1s  l/r 1s" : "up/dn 1   l/r 10"
+        t.fillRect(x0 + 8, y0 + 41, Math.idiv((at - lo) * (w - 16), hi - lo), 3, ui.C_ORANGE)
+        const hint = this.numPins ? "up/dn: next pin" : this.numId == tid.M_TIME ? "up/dn 0.1s  l/r 1s" : "up/dn 1   l/r 10"
         t.print(hint, 80 - hint.length * 3, y0 + 50, ui.C_DARKBLUE, image.font8)
     }
 
@@ -457,7 +489,7 @@ class EditorScreen extends Screen {
             case B_HOME: return "home (saves your program)"
             case B_PAGE: return "page " + (b.idx + 1)
             case B_SEND: return "send to " + ui.devLabel() + " & run"
-            case B_STOP: return "stop the EDU:BIT"
+            case B_STOP: return "stop the " + models.name()
             case B_HANDLE: return r ? "rule " + (this.row + 1) + ": A for options" : "new rule"
             case B_LEDS: return "picture: A to draw it"
             case B_WHEN:

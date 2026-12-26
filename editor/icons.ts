@@ -10,7 +10,7 @@ namespace icons {
     export const KIND_BG = [10, 12, 8, 6, 2]
 
     // ---------- tiny 3x5 font for labels inside tiles ----------
-    const MINI_CHARS = "0123456789<>/?SCMOFNLRBEHI%.oZ"
+    const MINI_CHARS = "0123456789<>/?SCMOFNLRBEHI%.oZP"
     const MINI = [
         "###" + "#.#" + "#.#" + "#.#" + "###",
         ".#." + "##." + ".#." + ".#." + "###",
@@ -41,7 +41,8 @@ namespace icons {
         "#.#" + "..#" + ".#." + "#.." + "#.#",     // %
         "..." + "..." + "..." + "..." + ".#.",     // .
         ".#." + "#.#" + ".#." + "..." + "...",     // o = degree sign
-        "###" + "..#" + ".#." + "#.." + "###"      // Z
+        "###" + "..#" + ".#." + "#.." + "###",     // Z
+        "##." + "#.#" + "##." + "#.." + "#.."      // P
     ]
 
     export function miniWidth(s: string) {
@@ -338,23 +339,41 @@ namespace icons {
         . . 1 1 1 . . 1 1 1 . .
         . . 1 1 1 . . 1 1 1 . .
     `
-    // small EDU:BIT for the send / remote screens (the big one is ui.edubit)
-    export const BOARD = img`
-        . . . f f f f f f f f f f . . .
-        . . . f 2 . 2 . 2 . 2 . f . . .
-        . . . f f f f f f f f f f . . .
-        . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 .
-        8 8 f f 8 8 8 8 8 8 8 8 4 4 8 8
-        8 8 f 2 8 8 f f 8 8 8 4 4 4 4 8
-        8 8 f f 8 8 f f 8 8 8 4 4 f 4 8
-        8 8 f 5 8 8 8 8 8 8 8 8 4 4 8 8
-        8 8 f f 8 8 8 8 8 8 8 8 8 8 8 8
-        8 8 f 7 8 8 f 8 8 f 8 8 8 8 8 8
-        8 8 f f 8 8 8 8 8 8 8 8 8 8 8 8
-        8 8 8 8 8 2 8 5 8 7 8 a 8 8 8 8
-        8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8
-        . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 .
+    // small boards for the send screen (the big ones are ui.edubit / ui.rekabit)
+    const EDU_SMALL = img`
+        f f f f f f f f f f f f f f f f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f 2 f 2 2 f f f f f f f 2 f f f
+        f 2 2 2 2 f b b b b b f 2 2 2 f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 f f f
+        f 2 1 2 1 2 1 2 1 2 1 2 1 2 1 f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 2 2 f
+        f f 2 f 2 1 2 8 2 1 2 f 2 5 2 f
+        f f 2 f 2 1 2 8 2 1 2 2 2 5 2 f
+        f 2 2 2 2 2 2 2 2 1 2 5 2 2 2 f
+        f 2 2 2 2 2 2 f 2 1 2 7 2 8 2 f
+        f 2 2 2 2 2 2 2 2 2 2 2 2 8 2 f
+        f f f f f f f f f f f f f f f f
+        . b b b b b b b b b b b b b b b
     `
+    const REKA_SMALL = img`
+        . . . . . . f f f f f f f f f .
+        . . . . . . f 5 f 7 7 f 7 7 f .
+        f f f f f f f 2 f f f f f f f .
+        f d d 2 2 2 2 2 2 2 2 2 2 2 f 8
+        f f d 2 f f f f f f f f 2 2 f 8
+        f d d 2 f b b b b b b f 2 2 f 8
+        f d d 2 2 2 2 2 2 2 2 2 2 2 f 8
+        f d f 2 1 2 1 2 1 2 1 2 1 2 f 8
+        f d d 2 1 2 1 2 1 2 1 2 1 2 f 8
+        f f f f f f f f f f f f f f f 8
+        . 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8
+        . e e e e e e e e e e e e e e e
+    `
+    /** the board being coded, small */
+    export function board(): Image {
+        return models.reka() ? REKA_SMALL : EDU_SMALL
+    }
 
     // ---------- procedural glyphs ----------
     function circleLetter(t: Image, s: string, bg: number, fg: number) {
@@ -448,6 +467,29 @@ namespace icons {
         }
         if (near == 1) { t.fillRect(3, 11, 10, 4, 4); t.drawRect(3, 11, 10, 4, 15) }
         else if (near == 0) { for (let i = 0; i < 3; i++) t.setPixel(5 + i * 3, 13, 1) }
+    }
+
+    /** a REKA:BIT Grove port: its two pins, the signal (yellow wire) pin on top */
+    function portGlyph(t: Image, p: number) {
+        const a = "P" + tid.PORT_PINS[p - 1]
+        const b = tid.PORT_NAMES[p - 1].split(":")[1]
+        miniC(t, a, 2, 5)
+        miniC(t, b, 9, 1)
+    }
+
+    /** a level gauge, filled to `fill` of 12 rows */
+    function gauge(t: Image, fill: number) {
+        t.drawRect(4, 1, 8, 14, 1)
+        t.fillRect(5, 14 - fill, 6, fill, 5)
+        for (let i = 0; i < 3; i++) t.setPixel(12, 4 + i * 4, 1)
+    }
+
+    /** a small up (above) or down (below) triangle at the top */
+    function updown(t: Image, up: boolean) {
+        for (let i = 0; i < 4; i++) {
+            const y = up ? 1 + i : 4 - i
+            t.drawLine(8 - i, y, 8 + i, y, 1)
+        }
     }
 
     function draw(t: Image, g: Image) {
@@ -556,7 +598,47 @@ namespace icons {
             case tid.M_POWER: numberGlyph(t, "%"); return
             case tid.M_TIME: numberGlyph(t, "S"); return
             case tid.M_ANGLE: numberGlyph(t, "o"); return
+            case tid.S_LEVEL: gauge(t, 7); return
+            case tid.M_SRC_LEVEL: gauge(t, 9); return
+            case tid.S_PIN_IN:
+                // a push button
+                t.fillRect(2, 10, 12, 4, 15)
+                t.fillRect(5, 6, 6, 4, 2)
+                t.fillRect(6, 5, 4, 1, 2)
+                return
+            case tid.F_ON: miniC(t, "ON", 6, 5); return
+            case tid.F_OFF: miniC(t, "OFF", 6, 1); return
+            case tid.A_PIN_OUT:
+                // an LED
+                t.fillCircle(8, 6, 4, 2)
+                t.fillRect(4, 6, 9, 4, 2)
+                t.fillRect(3, 10, 11, 1, 2)
+                t.setPixel(6, 4, 1)
+                t.drawLine(6, 11, 6, 15, 1)
+                t.drawLine(10, 11, 10, 14, 1)
+                return
+            case tid.A_PIN_SOUND:
+                // a buzzer
+                t.fillCircle(7, 8, 5, 15)
+                t.fillCircle(7, 8, 1, 1)
+                t.drawLine(13, 5, 14, 6, 1); t.drawLine(14, 7, 14, 9, 1); t.drawLine(14, 10, 13, 11, 1)
+                return
+            case tid.M_BLINK:
+                t.fillCircle(8, 8, 3, 5)
+                t.setPixel(3, 3, 1); t.setPixel(13, 3, 1); t.setPixel(3, 13, 1); t.setPixel(13, 13, 1)
+                t.setPixel(8, 1, 1); t.setPixel(8, 15, 1); t.setPixel(1, 8, 1); t.setPixel(15, 8, 1)
+                return
+            case tid.M_ABOVE: updown(t, true); miniC(t, "123", 8, 1); return
+            case tid.M_BELOW: updown(t, false); miniC(t, "123", 8, 1); return
+            case tid.M_PIN:
+                t.drawRect(1, 1, 14, 14, 1)
+                miniC(t, "PIN", 3, 5)
+                miniC(t, "123", 9, 1)
+                return
         }
+        if (tid.portNum(id)) { portGlyph(t, tid.portNum(id)); return }
+        if (id >= tid.F_ABOVE_25 && id <= tid.F_ABOVE_75) { updown(t, true); miniC(t, "" + ((id - tid.F_ABOVE_25 + 1) * 25), 8, 1); return }
+        if (id >= tid.F_BELOW_25 && id <= tid.F_BELOW_75) { updown(t, false); miniC(t, "" + ((id - tid.F_BELOW_25 + 1) * 25), 8, 1); return }
         if (id >= tid.M_SPEED_1 && id <= tid.M_SPEED_5) { speedBars(t, id - tid.M_SPEED_1 + 1); return }
         if (id >= tid.M_RED && id <= tid.M_BLACK) {
             t.fillCircle(8, 8, 5, COLOR_IDX[id - tid.M_RED])
@@ -615,6 +697,15 @@ namespace icons {
                 break
             case tid.M_ANGLE:
                 needle(im, v)
+                break
+            case tid.M_ABOVE:
+            case tid.M_BELOW:
+                updown(im, tid.base(x) == tid.M_ABOVE)
+                miniC(im, v + "%", 8, 1)
+                break
+            case tid.M_PIN:
+                miniC(im, "PIN", 2, 5)
+                miniC(im, "P" + v, 9, 1)
                 break
         }
         numKeys.push(key)

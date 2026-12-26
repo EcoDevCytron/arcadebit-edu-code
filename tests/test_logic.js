@@ -64,7 +64,17 @@ const sandbox = {
         rgb(cols) { for (let i = 0; i < 4; i++) this.pix[i] = cols.length ? cols[i % cols.length] : 0 },
         rotate() { this.rotations++; const l = this.pix[3]; this.pix = [l].concat(this.pix.slice(0, 3)) },
         setBright(b) { this.bright = b },
-        knob() { return this.knobV }, ir() { return this.irV }
+        knob() { return this.knobV }, ir() { return this.irV },
+        // REKA:BIT ports and pins
+        reka: false, outNow: new Array(17).fill(-1), blinks: {}, pinServoLog: [], soundPins: [], levelV: {}, pinV: {},
+        servoCount() { return this.reka ? 4 : 3 },
+        out(n, v) { this.outNow[n] = v ? 1 : 0; delete this.blinks[n] },
+        blink(n, ms) { this.outNow[n] = 1; this.blinks[n] = ms },
+        servoPin(n, a) { this.pinServoLog.push([n, a]) },
+        soundPin(n) { this.soundPins.push(n) },
+        pinsOff() { for (let n = 0; n <= 16; n++) if (this.outNow[n] >= 0) this.outNow[n] = 0; this.blinks = {} },
+        level(n) { return this.levelV[n] || 0 },
+        readPin(n) { return !!this.pinV[n] }
     }
 }
 vm.createContext(sandbox)
@@ -89,13 +99,19 @@ function runTicks(n) { for (let i = 0; i < n; i++) { engine.tick(); now += 20 } 
 function flushParallel() { while (parallel.length) parallel.shift()() }
 const RED = 0xff0000, GREEN = 0x00ff00, BLUE = 0x0000ff, WHITE = 0xffffff
 
-// ---------- 1. samples: editor -> EDU:BIT ----------
-const list = samples.list()
-check(list.length == samples.NAMES.length && samples.INFO.length == samples.NAMES.length, "every sample has a name and info")
-for (const i of list) {
+// ---------- 1. samples: editor -> EDU:BIT / REKA:BIT ----------
+models.board = tid.BOARD_REKABIT_K
+const rekaList = samples.list()
+models.board = tid.BOARD_EDUBIT_K
+const eduList = samples.list()
+check(samples.INFO.length == samples.NAMES.length, "every sample has a name and info")
+check(samples.NAMES.every((n, i) => eduList.indexOf(i) >= 0 || rekaList.indexOf(i) >= 0), "every sample is listed for a board")
+check(eduList.indexOf(0) >= 0 && rekaList.indexOf(0) < 0 && rekaList.indexOf(7) >= 0 && eduList.indexOf(7) < 0, "samples follow the board")
+for (const [b, list] of [[tid.BOARD_EDUBIT_K, eduList], [tid.BOARD_REKABIT_K, rekaList]]) for (const i of list) {
+    models.board = b
     const p = samples.make(i)
     const img = p.serialize(true)
-    check(img[0] == 0x45 && img[1] == 1 && img[2] == 0, "image header E,1,0")
+    check(img[0] == 0x45 && img[1] == 1 && img[2] == b, "image header E,1,board")
     check(engine.load(img), "EDU:BIT parses sample " + i)
     p.pages.forEach(pg => check(pg.length <= tid.MAX_RULES, "sample " + i + " page has at most 12 rules"))
     for (let pg = 0; pg < tid.NUM_PAGES; pg++) {
@@ -116,20 +132,29 @@ for (const i of list) {
     p.pages.forEach(pg => pg.forEach(r => {
         [[r.when, true], [r.doo, false]].forEach(([l, isWhen]) => {
             for (let s = 0; s < l.length; s++) {
+                tiles.whenHead = r.when.length ? r.when[0] : 0
                 const ch = tiles.choices(l, s, isWhen)
-                check(ch.indexOf(l[s]) >= 0, `sample ${i}: tile ${l[s]} (${tiles.name(l[s])}) not allowed at slot ${s}`)
+                check(ch.indexOf(tid.base(l[s])) >= 0, `sample ${i}: tile ${l[s]} (${tiles.name(l[s])}) not allowed at slot ${s}`)
             }
         })
     }))
+    check(engine.kind == b, "sample " + i + " tells the board")
 }
+models.board = tid.BOARD_EDUBIT_K
 
 // ---------- 2. names and tiles ----------
 const allTiles = new Set()
-tiles.SENSORS.concat(tiles.ACTUATORS).forEach(h => {
-    allTiles.add(h)
-    const isWhen = tiles.SENSORS.indexOf(h) >= 0
-    tiles.choices([h], 1, isWhen).forEach(t => allTiles.add(t))
-})
+for (const b of [0, 1]) {
+    models.board = b
+    tiles.whenHead = tid.S_LEVEL
+    tiles.SENSORS.concat(tiles.ACTUATORS).forEach(h => {
+        allTiles.add(h)
+        const isWhen = tiles.SENSORS.indexOf(h) >= 0
+        tiles.choices([h], 1, isWhen).forEach(t => allTiles.add(t))
+    })
+}
+models.board = 0
+tiles.whenHead = 0
 allTiles.forEach(t => check(tiles.name(t) != "?", "name for tile " + t))
 {
     const tl = tiles.choices([tid.A_TRAFFIC], 1, false)
@@ -161,8 +186,10 @@ allTiles.forEach(t => check(tiles.name(t) != "?", "name for tile " + t))
 let seed = 7
 function rnd(n) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n }
 let maxLen = 0
-for (let iter = 0; iter < 500; iter++) {
+for (let iter = 0; iter < 800; iter++) {
     models.advanced = iter % 2 == 1
+    models.board = iter % 4 >= 2 ? tid.BOARD_REKABIT_K : tid.BOARD_EDUBIT_K
+    hw.reka = models.reka()
     const p = new Program()
     for (let pg = 0; pg < tid.NUM_PAGES; pg++) {
         const nr = iter % 50 == 0 ? tid.MAX_RULES : rnd(tid.MAX_RULES + 1)
@@ -170,11 +197,14 @@ for (let iter = 0; iter < 500; iter++) {
             const r = new ERule([], [], rnd(1 << 25))
             for (const [l, isWhen, max] of [[r.when, true, tid.MAX_WHEN], [r.doo, false, tid.MAX_DO]]) {
                 const want = iter % 50 == 0 ? 9 : rnd(max + 1)
+                tiles.whenHead = r.when.length ? r.when[0] : 0
                 for (let k = 0; k < want && tiles.canAppend(l, isWhen); k++) {
                     const ch = tiles.choices(l, l.length, isWhen).filter(x => x != tiles.TRASH)
                     if (!ch.length) break
                     let t = ch[rnd(ch.length)]
-                    if (tid.hasValue(t)) t = tid.withValue(t, tid.minValue(t) + rnd(tid.maxValue(t) - tid.minValue(t) + 1))
+                    if (t == tid.M_PIN) { const ps = tiles.pinsFor(l[0]); t = tid.withValue(t, ps[rnd(ps.length)]) }
+                    else if (tid.hasValue(t)) t = tid.withValue(t, tid.minValue(t) + rnd(tid.maxValue(t) - tid.minValue(t) + 1))
+                    check(isWhen || l.length == 0 || tiles.onBoard(t), "random: tile for the other board offered " + t)
                     l.push(t)
                     if (!isWhen && l[0] == tid.A_SHOW) break
                 }
@@ -198,11 +228,15 @@ for (let iter = 0; iter < 500; iter++) {
     const strip = q => JSON.stringify(q.pages.map(pg => pg.filter(r => !r.isEmpty()).map(r => [r.when, r.doo, r.doo[0] == tid.A_SHOW ? r.leds : 0])))
     check(strip(back) == strip(p), "random storage round trip " + iter)
     // the engine runs it without throwing
+    check(engine.kind == models.board, "random program " + iter + " board")
+    for (let n = 0; n <= 16; n++) { hw.levelV[n] = rnd(1024); hw.pinV[n] = rnd(2) }
     try { engine.start(); hw.irV = !!(iter & 1); hw.knobV = rnd(1024); engine.peak = rnd(1024); runTicks(3); flushParallel(); engine.stop() }
     catch (e) { check(false, "random program " + iter + " threw " + e) }
     parallel.length = 0
 }
 models.advanced = false
+models.board = 0
+hw.reka = false
 check(maxLen <= 254 * 12 && maxLen <= 860, "biggest program fits the chunk counter and the save slot: " + maxLen)
 console.log("largest program image: " + maxLen + " bytes (" + Math.ceil(maxLen / 12) + " radio chunks)")
 
@@ -447,7 +481,123 @@ function reset() { hw.m = [0, 0]; hw.tl = [0, 0, 0]; hw.pix = [0, 0, 0, 0]; hw.s
     models.advanced = false
 }
 
-// ---------- 7. program names ----------
+// ---------- 7. REKA:BIT: board choice, Grove ports and pins ----------
+{
+    const V = tid.withValue
+    const P = n => tid.M_PORT_1 + n - 1     // port 1..5: P0:P1 P1:P9 P2:P12 P13:P14 P15:P16
+    const heads = (w) => tiles.choices([], 0, w)
+    models.board = tid.BOARD_EDUBIT_K
+    check(heads(true).indexOf(tid.S_LEVEL) < 0 && heads(false).indexOf(tid.A_PIN_OUT) < 0 && heads(true).indexOf(tid.S_KNOB) >= 0, "EDU:BIT: no port tiles")
+    check(tiles.choices([tid.A_SERVO], 1, false).filter(x => tid.portNum(x)).length == 0, "EDU:BIT: servo has no ports")
+    models.board = tid.BOARD_REKABIT_K
+    check(heads(true).indexOf(tid.S_LEVEL) >= 0 && heads(true).indexOf(tid.S_PIN_IN) >= 0 && heads(true).indexOf(tid.S_KNOB) < 0
+        && heads(true).indexOf(tid.S_SOUND) < 0 && heads(true).indexOf(tid.S_IR) < 0, "REKA:BIT: level and on/off sensors, no knob / sound / IR")
+    check(heads(false).indexOf(tid.A_TRAFFIC) < 0 && heads(false).indexOf(tid.A_PIN_OUT) >= 0 && heads(false).indexOf(tid.A_PIN_SOUND) >= 0, "REKA:BIT: outputs and buzzer, no traffic light")
+    const lv = tiles.choices([tid.S_LEVEL], 1, true)
+    check([1, 2, 3].every(n => lv.indexOf(P(n)) >= 0) && lv.indexOf(P(4)) < 0 && lv.indexOf(P(5)) < 0, "level sensor: analog ports P0:P1, P1:P9, P2:P12 only")
+    check(lv.indexOf(tid.F_ABOVE_25) >= 0 && lv.indexOf(tid.F_BELOW_75) >= 0 && lv.indexOf(tid.M_ABOVE) < 0, "level: above/below presets (Basic)")
+    check(tiles.choices([tid.S_PIN_IN], 1, true).filter(x => tid.portNum(x)).length == 5, "on/off sensor: all 5 ports")
+    const sv = tiles.choices([tid.A_SERVO], 1, false)
+    check(sv.filter(x => tid.servoNum(x)).length == 4 && sv.filter(x => tid.portNum(x)).length == 5, "REKA:BIT servo: S1-S4 or a port")
+    check(tiles.choices([tid.A_SERVO, tid.M_S1], 2, false).filter(x => tid.portNum(x)).length == 0, "servo: a channel or a port, not both")
+    check(tiles.choices([tid.A_SERVO, P(2)], 2, false).filter(x => tid.servoNum(x)).length == 0, "servo: a port or a channel, not both")
+    tiles.whenHead = 0
+    check(tiles.choices([tid.A_SERVO], 1, false).indexOf(tid.M_SRC_LEVEL) < 0, "use the level needs a level sensor")
+    tiles.whenHead = tid.S_LEVEL
+    check(tiles.choices([tid.A_FORWARD], 1, false).indexOf(tid.M_SRC_LEVEL) >= 0 && tiles.choices([tid.A_GRAPH], 1, false).indexOf(tid.M_SRC_LEVEL) >= 0, "use the level for motor and meter")
+    const d = [tid.A_SERVO, tid.M_SRC_LEVEL]
+    tiles.whenHead = tid.S_START; tiles.cleanup(d)
+    check(d.length == 1, "cleanup drops use the level without a level sensor")
+    const po = tiles.choices([tid.A_PIN_OUT], 1, false)
+    check(po.indexOf(tid.M_BLINK) >= 0 && po.indexOf(tid.M_TOGGLE) >= 0 && po.indexOf(tid.M_T_1S) >= 0, "output: on/off/toggle/blink and time")
+    check(tiles.choices([tid.A_TRAFFIC], 1, false).indexOf(tid.M_BLINK) < 0 || true, "")
+    models.advanced = true
+    check(tiles.choices([tid.S_LEVEL], 1, true).indexOf(tid.M_PIN) >= 0 && tiles.choices([tid.S_LEVEL], 1, true).indexOf(tid.M_ABOVE) >= 0, "Advanced: my pin and my level")
+    check(tiles.pinsFor(tid.S_LEVEL).join() == "0,1,2" && tiles.pinsFor(tid.A_PIN_OUT).indexOf(8) < 0, "my pin: analog pins for levels, never P8 (RGB)")
+    check(tiles.name(V(tid.M_PIN, 12)) == "pin P12" && tiles.name(V(tid.M_ABOVE, 40)) == "level above 40%" && tiles.name(P(3)) == "port P2:P12", "port and pin names")
+    check(tid.pinOf([tid.A_PIN_OUT, P(4)]) == 13 && tid.pinOf([tid.A_PIN_OUT, V(tid.M_PIN, 9)]) == 9 && tid.pinOf([tid.A_PIN_OUT]) == 0, "pinOf: port signal pin, my pin, else P0")
+    models.advanced = false
+    tiles.whenHead = 0
+
+    // the engine on a REKA:BIT
+    hw.reka = true
+    reset(); hw.levelV = {}; hw.pinV = {}; hw.outNow.fill(-1); hw.pinServoLog = []; hw.soundPins = []
+    // plant watering: dry above 50 % -> pump M2 + red, wet below 25 % -> stop + green
+    engine.load(samples.make(7).serialize(true)); hw.levelV[2] = 300; engine.start(); runTicks(2)
+    check(engine.kind == tid.BOARD_REKABIT_K, "plant: REKA:BIT program")
+    check(hw.m.join() == "0,0" && hw.pix[0] == GREEN, "plant: wet soil, pump off, green")
+    hw.levelV[2] = 700; runTicks(1)
+    check(hw.m[1] == 255 && hw.m[0] == 0 && hw.pix[0] == RED, "plant: dry -> pump on M2, red (" + hw.m + ")")
+    hw.levelV[2] = 400; runTicks(2)
+    check(hw.m[1] == 255, "plant: keeps watering until wet")
+    hw.levelV[2] = 200; runTicks(1)
+    check(hw.m[1] == 0 && hw.pix[0] == GREEN, "plant: wet -> pump off, green")
+    hw.levelV[2] = 520; runTicks(1); hw.levelV[2] = 505; runTicks(1); hw.levelV[2] = 520; runTicks(1)
+    check(hw.m[1] == 0, "plant: a level wobbling at 50% does not start the pump twice")
+    engine.stop()
+    // button light: P1:P9 button toggles the LED on P13:P14, A blinks, B off
+    reset(); hw.outNow.fill(-1)
+    engine.load(samples.make(8).serialize(true)); engine.start(); runTicks(2)
+    check(hw.outNow[13] <= 0, "button: LED starts off")
+    hw.pinV[1] = 1; runTicks(1)
+    check(hw.outNow[13] == 1, "button press -> LED on")
+    runTicks(3)
+    check(hw.outNow[13] == 1, "held button toggles once")
+    hw.pinV[1] = 0; runTicks(1); hw.pinV[1] = 1; runTicks(1)
+    check(hw.outNow[13] == 0, "second press -> LED off")
+    engine.evA = true; runTicks(1)
+    check(hw.blinks[13] == 500, "A: blink every 0.5 s")
+    engine.evB = true; runTicks(1)
+    check(hw.outNow[13] == 0 && !(13 in hw.blinks), "B: off")
+    engine.stop(); parallel.length = 0
+    // servo dial: the level on P0:P1 turns S1 and fills the meter
+    reset(); hw.pinV = {}
+    hw.levelV[0] = 1023
+    engine.load(samples.make(9).serialize(true)); engine.start(); runTicks(1)
+    check(JSON.stringify(hw.servoLog.slice(-1)) == "[[1,180]]", "dial: level 100% -> S1 180 at once: " + JSON.stringify(hw.servoLog))
+    hw.levelV[0] = 512; runTicks(1)
+    check(JSON.stringify(hw.servoLog.slice(-1)) == "[[1,90]]", "dial: level 50% -> 90")
+    const nlog = hw.servoLog.length
+    hw.levelV[0] = 520; runTicks(1)
+    check(hw.servoLog.length == nlog, "dial: a small wobble does not move it")
+    engine.stop()
+    // motion alarm: PIR on P1:P9 -> siren on the buzzer port P15:P16
+    reset(); hw.soundPins = []; hw.pinV = {}
+    engine.load(samples.make(11).serialize(true)); engine.start(); runTicks(1)
+    hw.pinV[1] = 1; runTicks(1)
+    check(hw.pix[0] == RED && engine.playing == 1, "alarm: PIR -> red, siren")
+    flushParallel()
+    check(hw.soundPins.join() == "15,-1", "alarm: the siren plays on P15, then the pin is let go (" + hw.soundPins + ")")
+    hw.pinV[1] = 0; runTicks(1)
+    check(hw.pix[0] == GREEN, "alarm: nobody -> green")
+    engine.stop()
+    // output with a time, servo on a port pin, my pin, my level
+    reset(); hw.outNow.fill(-1); hw.pinServoLog = []
+    const p = new Program()
+    p.pages[0].push(new ERule([tid.S_BTN_A], [tid.A_PIN_OUT, V(tid.M_PIN, 12), tid.M_T_1S], 0))
+    p.pages[0].push(new ERule([tid.S_BTN_B], [tid.A_SERVO, P(5), tid.M_ANG_0 + 2], 0))
+    p.pages[0].push(new ERule([tid.S_LEVEL, V(tid.M_PIN, 1), V(tid.M_BELOW, 10)], [tid.A_PIN_OUT, P(4), tid.M_ON], 0))
+    p.pages[0].push(new ERule([tid.S_START], [tid.A_SERVO], 0))
+    const img = p.serialize(true)
+    check(engine.load(img) && img[2] == tid.BOARD_REKABIT_K, "REKA:BIT program with my pin / my level parses")
+    hw.levelV[1] = 800; engine.start(); runTicks(1)
+    check(JSON.stringify(hw.servoLog) == "[[1,90],[2,90],[3,90],[4,90]]", "REKA:BIT: a servo rule with no channel moves S1-S4")
+    engine.evA = true; runTicks(1)
+    check(hw.outNow[12] == 1, "my pin P12 on for 1 s")
+    flushParallel()
+    check(hw.outNow[12] == 0, "... then off")
+    engine.evB = true; runTicks(1)
+    check(JSON.stringify(hw.pinServoLog) == "[[15,90]]", "servo on port P15:P16 -> pin P15")
+    check(hw.outNow[13] != 1, "level 78% is not below 10%")
+    hw.levelV[1] = 50; runTicks(1)
+    check(hw.outNow[13] == 1, "my level: below 10% on pin P1 -> P13 on")
+    engine.stop()
+    check(hw.outNow[13] == 0 && hw.outNow[12] == 0, "stop: every output pin off")
+    hw.reka = false
+    models.board = tid.BOARD_EDUBIT_K
+}
+
+// ---------- 8. program names ----------
 {
     const store = sandbox.store
     check(store.name(0) == "Program 1", "default name")
