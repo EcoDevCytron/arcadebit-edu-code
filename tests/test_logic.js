@@ -93,8 +93,8 @@ vm.runInContext("this.Program = Program; this.ERule = ERule; this.Rule = Rule", 
 const { tid, tiles, samples, engine, Program, ERule, models } = sandbox
 const hw = sandbox.hw
 
-let fails = 0
-function check(cond, msg) { if (!cond) { fails++; console.log("FAIL: " + msg) } }
+let fails = 0, checks = 0
+function check(cond, msg) { checks++; if (!cond) { fails++; console.log("FAIL: " + msg) } }
 function runTicks(n) { for (let i = 0; i < n; i++) { engine.tick(); now += 20 } }
 function flushParallel() { while (parallel.length) parallel.shift()() }
 const RED = 0xff0000, GREEN = 0x00ff00, BLUE = 0x0000ff, WHITE = 0xffffff
@@ -608,5 +608,6 @@ function reset() { hw.m = [0, 0]; hw.tl = [0, 0, 0]; hw.pix = [0, 0, 0, 0]; hw.s
     check(!("zc0" in sandbox.settings._m) && !("robot" in sandbox.settings._m), "EDU:CODE keys do not clash with ROBOT:CODE's")
 }
 
+console.log(checks + " checks, " + (checks - fails) + " passed, " + fails + " failed")
 console.log(fails == 0 ? "ALL TESTS PASSED" : fails + " FAILURE(S)")
 process.exit(fails ? 1 : 0)
