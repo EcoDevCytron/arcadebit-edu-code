@@ -39,19 +39,23 @@ function printLines(t: Image, lines: string[], x: number, y: number, step: numbe
 // Start page: Cytron Education logo + copyright
 class StartScreen extends Screen {
     t0: number
-    constructor() {
+    stay: boolean
+    /** stay: reached with B, so it waits for A instead of moving on by itself */
+    constructor(stay?: boolean) {
         super()
         this.t0 = 0
+        this.stay = !!stay
     }
+    homeOk(): boolean { return false }
     enter() {
         this.t0 = control.millis()
         mleds.show(mleds.E)
     }
     update() {
-        if (control.millis() - this.t0 > 6000) ui.go(new HomeScreen())
+        if (!this.stay && control.millis() - this.t0 > 6000) ui.go(new HomeScreen())
     }
     key(k: number) {
-        if (k == K_A || k == K_B) { ui.select(); ui.go(new HomeScreen()) }
+        if (k == K_A) { ui.select(); ui.go(new HomeScreen()) }
     }
     draw(t: Image) {
         t.fill(ui.C_BG)
@@ -92,6 +96,7 @@ class HomeScreen extends Screen {
             ui.click()
             return
         }
+        if (k == K_B) { ui.toStart(); return }
         if (k != K_A) return
         ui.select()
         if (this.sel == 4 || this.sel == 5) this.toggle()
@@ -115,7 +120,7 @@ class HomeScreen extends Screen {
         for (let i = 0; i < items.length; i++) ui.menuItem(t, items[i], 3, 28 + i * step, i == this.sel)
         if (this.sel == 4) ui.footer(t, models.reka() ? "A: code an EDU:BIT" : "A: code a REKA:BIT")
         else if (this.sel == 5) ui.footer(t, models.advanced ? "A: back to Basic" : "A: Advanced (own numbers)")
-        else ui.footer(t, "A: select")
+        else ui.footer(t, "A: select   B: title")
     }
 }
 
@@ -139,7 +144,7 @@ class SlotScreen extends Screen {
     }
     key(k: number) {
         this.sel = listKey(k, this.sel, store.SLOTS)
-        if (k == K_B) { ui.back(); ui.go(new HomeScreen()) }
+        if (k == K_B) ui.toStart()
         else if (k == K_A) {
             ui.select()
             store.setLastSlot(this.sel)
@@ -185,7 +190,7 @@ class SamplesScreen extends Screen {
             return
         }
         this.sel = listKey(k, this.sel, samples.list().length)
-        if (k == K_B) { ui.back(); ui.go(new HomeScreen()) }
+        if (k == K_B) ui.toStart()
         else if (k == K_A) { ui.select(); this.choosing = true }
     }
     draw(t: Image) {
@@ -241,6 +246,7 @@ class ConnectScreen extends Screen {
         link.found = []
         mleds.show(mleds.BOARD)
     }
+    homeOk(): boolean { return this.phase != 1 && this.phase != 3 }
     sorted(): FoundDevice[] {
         const a = link.found.slice(0)
         a.sort(function (x: FoundDevice, y: FoundDevice) { return x.rssi - y.rssi })
@@ -319,7 +325,7 @@ class ConnectScreen extends Screen {
         if (this.phase == 2) { this.codeKey(k); return }
         const list = this.sorted()
         this.sel = listKey(k, this.sel, list.length)
-        if (k == K_B) { ui.back(); ui.go(this.back) }
+        if (k == K_B) ui.toStart()
         else if (k == K_A && list.length > 0) {
             ui.select()
             this.ask(list[Math.min(this.sel, list.length - 1)])
@@ -425,13 +431,14 @@ class SendScreen extends Screen {
             }
         })
     }
+    homeOk(): boolean { return this.phase != 0 }
     update() {
         if (this.phase == 1 && control.millis() - this.t0 > 900) ui.go(new RunScreen(this.ed))
     }
     key(k: number) {
         if (this.phase != 2) return
         if (k == K_A) { ui.select(); this.start() }
-        else if (k == K_B) { ui.back(); ui.go(this.ed) }
+        else if (k == K_B) ui.toStart()
         else if (k == K_DOWN) { ui.select(); ui.go(new ConnectScreen(this.ed, new SendScreen(this.ed))) }
     }
     draw(t: Image) {
@@ -496,10 +503,9 @@ class RunScreen extends Screen {
         } else { this.holdA = 0; this.stopSent = false }
         if (controller.B.isPressed()) {
             if (!this.holdB) this.holdB = now
-            if (now - this.holdB > 800) {
+            if (now - this.holdB > ui.HOLD_MS) {
                 this.holdB = 0
-                ui.back()
-                ui.go(this.back)
+                ui.toStart()
             }
         } else this.holdB = 0
     }
@@ -576,7 +582,7 @@ class RunScreen extends Screen {
             t.print("(ARCADE:BIT button tiles)", 4, 96, ui.C_DARKBLUE, image.font8)
         }
         if (this.holdA) t.fillRect(0, screen.height - 13, Math.min(160, Math.idiv((control.millis() - this.holdA) * 160, 1000)), 2, 2)
-        ui.footer(t, "hold A: stop  hold B: back")
+        ui.footer(t, "hold A: stop  hold B: exit")
     }
 }
 
@@ -621,10 +627,9 @@ class DriveScreen extends Screen {
         // B: short press = traffic lights, hold = leave
         if (controller.B.isPressed()) {
             if (!this.bDown) this.bDown = now
-            if (now - this.bDown > 800) {
+            if (now - this.bDown > ui.HOLD_MS) {
                 this.bDown = 0
-                ui.back()
-                ui.go(this.back)
+                ui.toStart()
                 return
             }
         } else if (this.bDown) {
@@ -662,7 +667,7 @@ class DriveScreen extends Screen {
             t.print("power", 96, 72, 2, image.font8)
             t.print("is OFF!", 96, 82, 2, image.font8)
         }
-        ui.footer(t, "B: lights   hold B: back")
+        ui.footer(t, "B: lights   hold B: exit")
     }
 }
 
@@ -745,7 +750,7 @@ class SaveScreen extends Screen {
             return
         }
         this.sel = listKey(k, this.sel, store.SLOTS)
-        if (k == K_B) { ui.back(); ui.go(this.back) }
+        if (k == K_B) ui.toStart()
         else if (k == K_A) {
             if (this.counts[this.sel] == 0) { ui.error(); return }
             ui.select()
@@ -795,17 +800,17 @@ const HELP_TOPICS = [
 ]
 // "|" starts a new paragraph
 const HELP_TEXT = [
-    "EDU:CODE lets you program the Cytron EDU:BIT with picture tiles, no laptop needed.|Your teacher flashes EduCode-EDUBIT.hex onto the EDU:BIT's micro:bit V2 once.|Then: 1. pair your EDU:BIT, 2. write rules, 3. press GO.",
+    "EDU:CODE lets you program the Cytron EDU:BIT with picture tiles, no laptop needed.|Your teacher flashes EduCode-EDUBIT.hex onto the EDU:BIT's micro:bit V2 once.|Then: 1. pair your EDU:BIT, 2. write rules, 3. press GO.|Press B on any screen to go back to the title screen.",
     "Home > Pair. Switch the EDU:BIT on. Its micro:bit scrolls its name, for example zuvov.|Wait for the list, then pick that name with A. The closest one is on top.|The EDU:BIT beeps and shows a passcode on its LEDs, one number at a time. Type the 4 numbers: up/down changes a number, A goes to the next.|The ARCADE:BIT remembers it. Press B on the EDU:BIT to see its name again.",
-    "Home > Code my EDU:BIT > a program. RIGHT on a program gives it a name.|Each row is a rule: WHEN something happens (purple tiles), DO something (blue tiles).|D-pad moves. A on an empty square adds a tile. A on a tile changes it, or removes it with the bin. The number at the left opens: insert, delete, move, copy.|B goes to the top bar, B again goes home. Your work saves itself.",
+    "Home > Code my EDU:BIT > a program. RIGHT on a program gives it a name.|Each row is a rule: WHEN something happens (purple tiles), DO something (blue tiles).|D-pad moves. A on an empty square adds a tile. A on a tile changes it, or removes it with the bin. The number at the left opens: insert, delete, move, copy.|B saves your work and goes back to the title screen. In a tile list or menu, B closes it first.",
     "page starts: once when the page begins.|button A/B, logo, shake: the EDU:BIT's micro:bit.|sound sensor: loud (a clap) or quiet for 1 second.|IR sensor: something in front, or nothing.|knob: low, middle or high (empty: knob turned).|light: dark or bright. timer: every 1/4s, 1s, 5s.|ARCADE:BIT button: from the Run screen. radio number: from another micro:bit.|Empty WHEN = always.",
     "traffic light: red, yellow, green. Colours only: just those are on. Add on, off or toggle to change only them.|RGB pixels: 1 to 4 colours, rainbow, or rotate.|show picture: draw on the 5x5 LEDs. LED meter: sound, knob or light as a bar.|play sound: up to 3.|motor forward/backward, stop: M1, M2 or both. Add speed 1-5 and time (times add up).|servo: S1, S2, S3 or all 3, and an angle.|send radio number, switch page.",
     "The knob tile uses the Potentio Bit as the number:|motor: the knob sets the speed.|servo: the knob sets the angle.|RGB pixels: the knob sets how bright they are.|LED meter: shows the knob.|Put it in a rule with an empty WHEN (always), and the EDU:BIT follows the knob all the time.",
     "Home > Board picks EDU:BIT or REKA:BIT. The tiles change to match the board.|REKA:BIT Grove ports: P0:P1, P1:P9, P2:P12, P13:P14, P15:P16. Add a port tile to say where a part is plugged in. No port tile: P0:P1.|Level sensor (soil, light, knob...): above or below 25, 50 or 75%. With no level tile it fires when the level changes. 'use the level' makes a motor, servo, RGB or meter follow it.|On/off sensor (button, PIR, touch): on or off.|Output on a port (LED, relay, fan): on, off, toggle or blink, with a time if you like. The buzzer tile plays sounds on a port. A servo goes on S1-S4 or on a port.|Advanced mode adds 'my pin' (any pin) and 'my level' (any %).",
     "A program has 5 pages. Page 1 runs first. The switch page tile jumps to another page.|The EDU:BIT checks every rule 50 times a second, top to bottom.|Empty WHEN fires all the time. Sound, IR, knob and light fire once when they change. Buttons, timers and page starts fire once.|A motor with a time finishes its time first.",
     "Home > Mode. Basic: tiles with set numbers, like speed 1-5, 1 second, 90 degrees.|Advanced adds tiles where you type your own number: motor power 0-100%, a time from 0.1 to 25 seconds, a servo angle 0-180, and on the REKA:BIT any pin and any level %.|Pick the 123 tile, then up/down changes the number by 1, left/right by 10. A: OK.",
-    "Press GO in the top bar. The program goes to your paired EDU:BIT by radio and starts.|The Run screen shows the sound, knob, light and IR sensors. The ARCADE:BIT buttons go to your ARCADE:BIT button rules.|Hold A to stop. Hold B to go back. The stop button in the top bar stops it too.",
-    "Home > Remote control. The D-pad runs motors M1 and M2: up both forward, down both backward, left and right turn.|B: lights on/off (REKA:BIT: RGB). A: beep.|Hold B to go back.|The EDU:BIT power switch must be on for the motors.",
+    "Press GO in the top bar. The program goes to your paired EDU:BIT by radio and starts.|The Run screen shows the sound, knob, light and IR sensors. The ARCADE:BIT buttons go to your ARCADE:BIT button rules.|Hold A to stop. Hold B to go back to the title screen. The stop button in the top bar stops it too.",
+    "Home > Remote control. The D-pad runs motors M1 and M2: up both forward, down both backward, left and right turn.|B: lights on/off (REKA:BIT: RGB). A: beep.|Hold B to go back to the title screen.|The EDU:BIT power switch must be on for the motors.",
     "You have 3 programs. Home > Code my EDU:BIT picks one. Press RIGHT there to rename it.|Home > Samples shows ready-made programs, like the EDU:BIT demo. Pick one, then choose which program to replace.|Programs are saved in the ARCADE:BIT, even when it is off.",
     "Home > Save to laptop. Pick a program.|Connect the ARCADE:BIT's micro:bit to the laptop with a USB cable. On the laptop open EduCode-Save.html in Chrome or Edge and click Connect.|A .hex file goes to the laptop's Downloads folder. Drag it onto an EDU:BIT micro:bit's MICROBIT drive: it gets EDU:CODE and your program.",
     "E on the EDU:BIT: no program yet. Arrow: a program is ready.|A: run the program. A+B: stop. B: show its name.|The EDU:BIT keeps its last program when switched off.",
@@ -850,7 +855,7 @@ class HelpScreen extends Screen {
             if (this.sel < this.top) this.top = this.sel
             if (this.sel >= this.top + vis) this.top = this.sel - vis + 1
             if (k == K_A) { ui.select(); this.open(this.sel) }
-            else if (k == K_B) { ui.back(); ui.go(this.back) }
+            else if (k == K_B) ui.toStart()
             return
         }
         if (k == K_LEFT || k == K_UP) { if (this.page > 0) { this.page--; ui.click() } }

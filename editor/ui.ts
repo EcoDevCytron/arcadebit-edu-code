@@ -16,10 +16,27 @@ class Screen {
     update() { }
     key(k: number) { }
     draw(t: Image) { }
+    /** false: B must not leave now (radio work in progress) */
+    homeOk(): boolean { return true }
+    /** just before B goes back to the title screen: keep the student's work */
+    beforeHome() { }
 }
 
 namespace ui {
     export let current: Screen = null
+
+    // ---------- B = back to the first screen ----------
+    // B on any screen goes back to the title screen shown at power-on, which then
+    // stays there until A is pressed. Run and Drive use B for the robot, so there
+    // it is a hold of HOLD_MS instead. A pop-up inside a screen (tile list, menu,
+    // number box, LED grid) is closed by B first.
+    export const HOLD_MS = 1000
+    export function toStart() {
+        if (!current || !current.homeOk()) return
+        back()
+        current.beforeHome()
+        go(new StartScreen(true))
+    }
 
     export function go(s: Screen) {
         if (current) current.leave()

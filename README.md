@@ -78,6 +78,12 @@ an EDU:BIT refuses a ROBOT:CODE program.
 
 The ARCADE:BIT opens on a start page with the Cytron Education logo. Press **A** to reach the home screen.
 
+**Press B on any screen to go back to this start page.** It then stays there until you press **A**
+(at power-on it still moves on to the home screen by itself after 6 seconds). The program being edited is saved
+first, and a drawing open in the LED grid is kept. If a tile list, menu or number box is open, B closes it first.
+B does nothing while a program or a passcode is going over the radio. On the Run and Remote control screens B is used
+for the robot, so there you **hold B for 1 second** to go back to the start page.
+
 1. **Pair: …**: pick your EDU:BIT from the list.
    * The closest one is at the top. The list says **EDU:BIT**, or **no EDU:BIT?** in red if the micro:bit runs
      EDU:CODE but is not plugged into an EDU:BIT.
@@ -93,9 +99,9 @@ The ARCADE:BIT opens on a start page with the Cytron Education logo. Press **A**
    * **B** goes to the top bar, **B** again goes home. Programs save themselves.
 3. **GO** (top bar) sends the program and starts it. The **Run** screen shows the sound level, knob, light level and IR
    sensor live, and warns when the EDU:BIT power switch is off. The ARCADE:BIT buttons go to the program's
-   *ARCADE:BIT button* rules. **Hold A** stops the program, **hold B** goes back.
+   *ARCADE:BIT button* rules. **Hold A** stops the program, **hold B** goes back to the start page.
 4. **Remote control**: the D-pad runs motors M1 and M2 straight away (up both forward, down both backward, left and
-   right turn). **B** switches the traffic lights on and off, **A** beeps, **hold B** goes back.
+   right turn). **B** switches the traffic lights on and off, **A** beeps, **hold B** goes back to the start page.
 5. **Board: EDU:BIT / REKA:BIT**: which board the programs are for (LEFT/RIGHT or A changes it).
 6. **Mode: Basic / Advanced**: Advanced adds tiles where students type their own number: motor power 0–100 %, a time
    from 0.1 to 25 s, a servo angle 0–180°, and on the REKA:BIT any pin and any level %.
@@ -200,6 +206,7 @@ node tests/test_logic.js . $TS   # grammar, serializer, every sample on the rule
 node tests/test_radio.js . $TS   # pairing, transfer over a lossy radio, remote, status, built-in program
 node tests/test_hw.js . $TS      # exact I2C bytes and pins for motors, servos, LEDs, ports, power switch (both boards)
 node tests/test_save.js .        # Save to laptop patcher on the real EduCode-EDUBIT.hex
+node tests/test_keys.js . $TS     # B = back to the start page, work saved, busy screens are not left
 ```
 
 ### Hardware notes

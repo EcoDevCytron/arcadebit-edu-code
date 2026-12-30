@@ -32,6 +32,7 @@ controller.down.onEvent(ControllerButtonEvent.Repeated, function () { onKey(K_DO
 controller.left.onEvent(ControllerButtonEvent.Repeated, function () { onKey(K_LEFT) })
 controller.right.onEvent(ControllerButtonEvent.Repeated, function () { onKey(K_RIGHT) })
 controller.A.onEvent(ControllerButtonEvent.Pressed, function () { onKey(K_A) })
+// B: back to the title screen (see ui.toStart)
 controller.B.onEvent(ControllerButtonEvent.Pressed, function () { onKey(K_B) })
 
 ui.go(new StartScreen())

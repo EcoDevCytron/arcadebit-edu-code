@@ -99,6 +99,16 @@ class EditorScreen extends Screen {
         mleds.show(mleds.E)
     }
 
+    /** B to the title screen: a drawing in the LED grid is kept (as B does there), then everything is saved */
+    beforeHome() {
+        if (this.ledRule) {
+            this.ledRule.leds = this.ledBits
+            this.ledRule = null
+            this.dirty = true
+        }
+        this.save()
+    }
+
     save() {
         if (this.dirty) {
             store.save(this.slot, this.prog)
@@ -193,11 +203,8 @@ class EditorScreen extends Screen {
             if (this.col > 0) { this.col--; ui.click() }
         } else if (k == K_RIGHT) {
             if (this.col < this.buttons(this.row).length - 1) { this.col++; ui.click() }
-        } else if (k == K_B) {
-            ui.back()
-            if (this.row >= 0) { this.row = -1; this.col = 1 + this.page }
-            else { this.save(); ui.go(new HomeScreen()) }
-        } else if (k == K_A) this.activate(this.focused())
+        } else if (k == K_B) ui.toStart()   // saves first (beforeHome)
+        else if (k == K_A) this.activate(this.focused())
     }
 
     activate(b: Btn) {
